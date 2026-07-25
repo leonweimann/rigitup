@@ -319,7 +319,7 @@ ausführen kann. So gibt es genau eine Stelle, die über Secrets Auskunft gibt.
 ## 6. Architektur
 
 ```text
-cmd/rigitup/          Cobra: init, plan, apply, audit
+cmd/rigitup/          Cobra: init, plan, apply, audit, release
 internal/config/      rigitup.yaml — Typen, Laden, Validieren
 internal/detect/      Projektform erkennen
 internal/wizard/      Fragen → config.Installation
@@ -380,8 +380,9 @@ nicht unterstützt" abgelehnt, statt still etwas Falsches zu tun.
   Dateien
     + .github/workflows/ci.yaml
     + .github/workflows/metadata.yaml
-    + .github/workflows/release.yaml
+    + .github/workflows/version-bump.yaml
     + rigitup.yaml
+    + justfile
 
   Auf GitHub
     + 10 Labels
@@ -463,11 +464,16 @@ Kein Test spricht mit echtem GitHub.
 
 - Versionierung des Workflow-Repositories und wie rigitup den eingebetteten
   Stand und den gepinnten SHA gemeinsam aktuell hält.
-- Ob `audit` später in CI läuft und `validate-actions-configuration.sh` ablöst.
-  Dafür wären ein Release-Binary, `--json` und nicht-interaktive Ausführung
-  nötig; beides ist nachrüstbar, ohne Bestehendes zu verwerfen.
-- Ob die Shell-Skripte langfristig zu rigitup-Unterkommandos werden, sodass
-  dieselbe Logik lokal und in CI läuft.
 - Verhalten bei Organisationsrichtlinien, die eine Einstellung erzwingen: Der
   `overrides:`-Block ist der vorgesehene Ausweg, aber die Erkennung solcher
   Konflikte ist noch nicht entworfen.
+- Ob `rigitup release` später echte Vorprüfungen bekommt (kein offener
+  Release-PR, Manifeste synchron, sauberer Arbeitsbaum) und das
+  `justfile`-Target darauf umgestellt wird. In Increment 1 ist es ein reiner
+  Alias für `gh workflow run`; das `justfile` ruft `gh` direkt, damit kein
+  eingerichtetes Repository rigitup zum Betrieb braucht.
+
+Zwei Punkte, die vorher hier standen, beantwortet inzwischen das Zielbild
+(`2026-07-25-rigitup-zielbild.md`): `audit` in CI und die Ablösung der
+Shell-Skripte durch rigitup-Unterkommandos sind erklärte Fernziele, aber nicht
+Teil der ersten drei Increments.
