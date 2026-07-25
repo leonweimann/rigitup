@@ -169,7 +169,76 @@ $ rigitup plan
 $ rigitup apply && git commit -am "ci: workflows auf v1.6.0" && git push
 ```
 
-## 3. Die anderen beiden Formen
+## 3. Die Konfiguration
+
+`rigitup.yaml` ist das einzige Artefakt, das du selbst bearbeitest. Sie bleibt
+kurz, weil sie nur Projektspezifisches enthält:
+
+```yaml
+apiVersion: rigitup.dev/v1alpha1
+kind: Installation
+
+repository: leonweimann/example-api
+defaultBranch: main
+profile: uv
+
+release:
+  enabled: true
+  trigger: local # local | github-app
+  signTags: false
+
+images:
+  enabled: true
+  policy: release # release | push
+  cosign: true
+
+apps:
+  - name: api
+    port: 8000
+    healthPath: /health
+    productionUrl: https://api.example.com
+
+deployment:
+  enabled: false # PRODUCTION_DEPLOY_ENABLED — Killswitch
+  provider: dokploy
+  baseUrl: https://deploy.example.com
+  composeId: abc123
+
+labels:
+  exclusive: false
+```
+
+**Was hier bewusst fehlt:** die zehn Label-Namen, die Ruleset-Regeln, die
+Actions-Berechtigungen, die Merge-Einstellungen. All das folgt aus der Meinung
+des Werkzeugs und steckt im Binary. Stünde es in der Datei, wäre jedes Upgrade
+ein Umschreiben einer Datei, die dir gehört — mit Konflikten in deinen eigenen
+Anpassungen. So bleibt die Datei bei rund 25 statt 150 Zeilen, und ein Upgrade
+ist: neue Version installieren, `rigitup plan`, Diff lesen, `apply`.
+
+Ebenfalls nicht enthalten: **Secrets**, weder Werte noch Namen. Welche nötig
+sind, leitet rigitup aus dieser Konfiguration ab. Eine Liste, deren Pflege man
+vergessen kann, gibt es damit nicht.
+
+### Kein Workflow liest sie
+
+Zur Laufzeit stehen die projektspezifischen Werte woanders: im `with:`-Block der
+Aufrufer und in den Repository-Variablen. `rigitup.yaml` ist ausschließlich
+Eingabe für rigitup selbst. Das Repository läuft ohne sie weiter — sie zu
+löschen bricht keine Pipeline.
+
+Was dabei verloren geht: `plan`, `apply` und `audit`. Damit entfallen der
+Upgrade-Weg, die Drift-Erkennung und das Nachziehen des Branch-Rulesets nach dem
+Bootstrap-PR. Ein erneutes `rigitup init` würde alles neu fragen.
+
+**Warum rigitup sie nicht rekonstruieren kann**, obwohl die Werte scheinbar im
+Repository stehen: Man würde das *Ergebnis* lesen, um die *Absicht* zu
+bestimmen. Ändert jemand im Aufrufer den Port von 8000 auf 8080, schlösse
+rigitup daraus, 8080 sei gewollt — und `audit` meldete nie wieder eine
+Abweichung. Genau die Abweichung, die es finden soll, würde zur neuen Wahrheit.
+Die Absicht muss deshalb in einer eigenen Datei stehen, die niemand als
+Nebenprodukt verändert.
+
+## 4. Die anderen beiden Formen
 
 Der Ablauf ist identisch. Es unterscheiden sich nur die Fragen und das, was
 entsteht.
@@ -200,7 +269,7 @@ Nur diese drei landen in Docker-Matrix, Release-Manifest und Deployment. `ui`
 wird gebaut und getestet, aber nie containerisiert. Der Aufrufer zieht
 `turbo-ci.yaml` mit Turbo-Cache und beiden Toolchains.
 
-## 4. Kommandofläche
+## 5. Kommandofläche
 
 | Kommando                 | Wirkung                                            |
 | ------------------------ | -------------------------------------------------- |
@@ -237,7 +306,7 @@ und Argument und führt dann dasselbe Skript aus. Es ist ein zweiter Zugang, kei
 zweite Implementierung — die beiden können nicht auseinanderlaufen, weil es nur
 eine gibt.
 
-## 5. Der Release-Pfad
+## 6. Der Release-Pfad
 
 Im Standardfall gibt es **keine GitHub App**. `scripts/release.sh` läuft auf
 deinem Rechner: Version in den Manifesten anheben, Commit mit deinem eigenen
@@ -296,7 +365,7 @@ Signierschlüssel als Secret, und CI verifiziert die Signatur sowohl über GitHu
 als auch selbst gegen den eingecheckten Schlüssel. Der Vertrauensanker liegt
 dann im Code-Review — ein Schlüsselwechsel braucht einen Pull Request.
 
-## 6. Hypothese: rigitup in der Pipeline
+## 7. Hypothese: rigitup in der Pipeline
 
 Dieser Abschnitt beschreibt eine Richtung, kein zugesagtes Ziel. Er wird erst
 umgesetzt, wenn die betroffenen Shell-Skripte stabil sind **und** sich zeigen
@@ -328,13 +397,13 @@ Workflows werden so geschnitten, dass ein Schritt später durch einen
 Voraussetzung dafür ist ein Release-Binary — rigitup muss sich also irgendwann
 selbst einrichten. Das ist ein guter Lackmustest, kein Zirkelschluss.
 
-Das widerspricht Abschnitt 4 („rigitup ist keine Projektabhängigkeit") nicht.
+Das widerspricht Abschnitt 5 („rigitup ist keine Projektabhängigkeit") nicht.
 Eine Abhängigkeit, die eine Setup-Action
 automatisch auflöst und auf eine Version pinnt, ist etwas anderes als eine, die
 jeder Entwickler auf seinem Rechner installieren muss. Die Grenze bleibt: **kein
 Arbeitsschritt am lokalen Rechner setzt rigitup voraus.**
 
-## 7. Grenzen
+## 8. Grenzen
 
 rigitup tut diese Dinge **nie**, auch nicht auf Wunsch:
 
@@ -354,7 +423,7 @@ Nicht unterstützt: Windows · GitHub Enterprise Server · npm, Yarn, Bun · and
 CI-Anbieter · andere Registries als GHCR · andere Deployment-Provider als
 Dokploy · beliebige Projektstrukturen jenseits der drei Formen.
 
-## 8. Invarianten
+## 9. Invarianten
 
 Jedes Increment wird gegen diese Aussagen geprüft. Eine verletzte Invariante ist
 ein Fehler, keine Abwägung.
