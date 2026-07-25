@@ -71,11 +71,11 @@ $ rigitup init
                     PRODUCTION_DEPLOY_ENABLED=false
     +  Environment  production · nur geschützte Branches
                     DOKPLOY_BASE_URL · DOKPLOY_COMPOSE_ID · PRODUCTION_API_URL
+    +  Tag-Ruleset  refs/tags/v* · Ändern, Löschen, Force-Push blockiert
+    ~  Immutable Releases   aus → an
 
   Übersprungen
-    –  Branch-Ruleset       "CI OK" ist GitHub noch nicht bekannt
-    –  Tag-Ruleset          dito
-    –  Immutable Releases   dito
+    –  Branch-Ruleset   "CI OK" ist GitHub noch nicht bekannt
        → nach dem ersten grünen CI-Lauf erneut `rigitup apply`
 
   Bleibt für dich
@@ -111,12 +111,9 @@ $ rigitup apply
          nur Squash · 0 Freigaben · Konversationen aufgelöst
          erforderlich: CI OK · Issue and PR metadata
          nicht erforderlich: Branch aktuell mit main
-    +  Tag-Ruleset     refs/tags/v*
-         Erstellen erlaubt · Ändern, Löschen, Force-Push blockiert
-    ~  Immutable Releases   aus → an
 
 ? Anwenden (y/N) › y
-  ✓ 3 Änderungen
+  ✓ 1 Änderung
 
 $ rigitup audit
   ✓ Alles wie konfiguriert · 9 unbekannte Label ignoriert
@@ -211,7 +208,7 @@ wird gebaut und getestet, aber nie containerisiert. Der Aufrufer zieht
 | `rigitup plan`           | zeigt Dateien- und GitHub-Diff; verändert nichts    |
 | `rigitup apply`          | wendet an, nach Bestätigung                        |
 | `rigitup audit`          | Ist gegen Soll; Exit-Code ≠ 0 bei Abweichung       |
-| `rigitup release <part>` | Alias für den `gh`-Aufruf unten                    |
+| `rigitup release <part>` | validiert, dann `exec scripts/release.sh <part>`    |
 
 Kein `update`: Ein Upgrade ist ein neueres Binary plus `plan` und `apply`. Kein
 `finalize`: Das ist ein zweites `apply`. Kein `install`: Das ist `init`.
@@ -235,9 +232,10 @@ release part="patch":
 pnpm oder Turbo steckt. Die Vereinheitlichung entsteht beim Generieren, nicht
 zur Laufzeit.
 
-`rigitup release <part>` existiert als Alias für dieselbe Wirkung — bequem für
-den, der rigitup ohnehin installiert hat, aber von keinem Repository
-vorausgesetzt.
+`rigitup release <part>` findet die Repository-Wurzel, validiert Konfiguration
+und Argument und führt dann dasselbe Skript aus. Es ist ein zweiter Zugang, keine
+zweite Implementierung — die beiden können nicht auseinanderlaufen, weil es nur
+eine gibt.
 
 ## 5. Der Release-Pfad
 
@@ -378,8 +376,10 @@ ein Fehler, keine Abwägung.
    ab, nennt es angewendet, fehlgeschlagen und offen — und ein erneutes `apply`
    setzt sauber fort.
 6. **Dateibesitz** — rigitup ändert nur Dateien, die es selbst erzeugt hat,
-   erkennbar an einer Markerzeile. Eine fremde Datei am selben Pfad wird nie
-   überschrieben, sondern als Diff gezeigt und einzeln bestätigt.
+   erkennbar an einer Markerzeile. Eine fremde Datei am selben Pfad wird im Plan
+   als Konflikt ausgewiesen und übersprungen. Sie zu übernehmen ist ein eigener,
+   benannter Vorgang pro Datei (`--adopt <pfad>`) und ersetzt sie dann
+   vollständig — es gibt keinen Merge und keinen Sammelweg.
 7. **Secret-Dichtheit** — Kein Secret-Wert erscheint in `argv`, stdout, stderr
    oder einer Fehlermeldung.
 8. **Reihenfolgesicherheit** — Ein Ruleset wird nie aktiv, bevor die von ihm
@@ -388,10 +388,15 @@ ein Fehler, keine Abwägung.
    kann ein Pull Request auf GitHub nur vom Autor per Squash gemergt werden. Wer
    den Release-PR erstellt, muss deshalb auch Auto-Merge aktivieren. Ein
    Umbau, der beides trennt, bricht die Release-Kette.
-10. **Reproduzierbarkeit** — Dieselbe rigitup-Version mit derselben
-    `rigitup.yaml` erzeugt in zwei Repositories denselben Zustand.
-11. **Ehrlichkeit über Grenzen** — Was rigitup nicht kann, erscheint als
+10. **Reproduzierbarkeit** — Dieselbe rigitup-Version erzeugt aus gleichartigen
+    Konfigurationen denselben verwalteten Sollzustand. Ausgenommen sind
+    Repository-Identität, vom Owner erzwungene Einstellungen und servergenerierte
+    Felder wie IDs und Zeitstempel.
+11. **Keine fremde Automatisierung wird abgeschaltet** — Bevor rigitup
+    SHA-Pinning erzwingt oder die Standardberechtigung senkt, prüft es die
+    vorhandenen Workflows und meldet, welche dadurch brechen würden.
+12. **Ehrlichkeit über Grenzen** — Was rigitup nicht kann, erscheint als
     benannter Schritt mit ausführbarer Anweisung, nie als stiller Erfolg.
-12. **Kein Datenverlust ohne Zustimmung** — Löschungen werden im Plan gesondert
+13. **Kein Datenverlust ohne Zustimmung** — Löschungen werden im Plan gesondert
     ausgewiesen und einzeln bestätigt.
 

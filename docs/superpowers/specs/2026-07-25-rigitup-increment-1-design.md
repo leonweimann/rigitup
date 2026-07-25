@@ -85,8 +85,8 @@ jobs:
   deploy:
     needs: release
     uses: leonweimann/rigitup-workflows/.github/workflows/deploy-dokploy.yaml@a1b2c3d…
-    secrets:
-      DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
+    with:
+      environment: production
 ```
 
 Secrets werden **benannt** weitergegeben, nie über `secrets: inherit`. Der
@@ -99,6 +99,21 @@ in einem anderen Repository liegt.
 
 Im Standardfall braucht der CI-Aufrufer gar kein Secret: `GITHUB_TOKEN` genügt
 für GHCR, Tag und Release, und Cosign signiert keyless über OIDC.
+
+**Environment-Secrets sind ein Sonderfall.** Ein Job, der einen Reusable
+Workflow aufruft, darf kein `environment:` setzen — der Schlüssel ist für
+`uses:`-Jobs nicht erlaubt. `secrets.DOKPLOY_API_KEY` im Aufrufer würde deshalb
+ins Leere greifen, weil der aufrufende Job keinem Environment angehört. Das
+Secret kann nur *innerhalb* des aufgerufenen Workflows gelesen werden, in einem
+Job, der selbst `environment:` deklariert. Der Playground macht das bereits so:
+`deploy.yaml` setzt `environment: production` und liest `secrets.DOKPLOY_API_KEY`
+direkt. Der Aufrufer übergibt daher nur den Environment-*Namen* als Input.
+
+Offen und in Phase 0 zu klären: Runbook-Abschnitt 11.3 hält fest, dass der
+Aufrufer trotzdem `secrets: inherit` braucht, sonst sei `DOKPLOY_API_KEY` leer.
+Ob das noch gilt, seit der aufgerufene Job das Environment deklariert, ist zu
+messen. Falls ja, bekommt die Regel eine dokumentierte Ausnahme für genau diesen
+einen Aufruf — nicht für den CI-Aufrufer.
 
 Begründung: Bei drei Profilen, die sich Metadaten-Workflow, Release-Logik,
 Signierung und Dokploy-Deployment teilen, würde vollständiges Rendering dieselbe
@@ -194,10 +209,22 @@ Rulesets dürfen erst aktiv werden, wenn GitHub die Check-Namen `CI OK` und
 
 Statt eines separaten `finalize`-Kommandos trägt jede Ressource eine Phase:
 
-| Phase     | Inhalt                                                            |
-| --------- | ----------------------------------------------------------------- |
-| `setup`   | Labels, Merge-Settings, Actions-Permissions, Variablen, Environment |
-| `protect` | Branch-Ruleset, Tag-Ruleset, Immutable Releases                   |
+| Phase     | Inhalt                                                                                       |
+| --------- | -------------------------------------------------------------------------------------------- |
+| `setup`   | Labels, Merge-Settings, Actions-Permissions, Variablen, Environment, Tag-Ruleset, Immutable Releases |
+| `protect` | Branch-Ruleset                                                                               |
+
+**Nur das Branch-Ruleset gehört in `protect`**, weil nur es auf Check-Namen
+zeigt. Das Tag-Ruleset und Immutable Releases hängen von nichts ab; sie
+gemeinsam mit dem Branch-Ruleset zu verschieben wäre bequem gruppiert, aber
+sachlich falsch — und bei Immutable Releases sogar schädlich, weil die
+Einstellung bereits veröffentlichte Releases nicht rückwirkend schützt. Früh ist
+dort besser als spät.
+
+Der Grund für die Verzögerung des Branch-Rulesets ist präzise: Es verlangt
+`CI OK` und `Issue and PR metadata`. Aktiviert man es vor dem Bootstrap-PR,
+kennt GitHub diese Namen noch nicht — und der Bootstrap-PR selbst könnte nie
+gemergt werden, weil ein Check gefordert wird, den nichts erzeugt.
 
 `apply` wendet immer alles an, was anwendbar ist, und berichtet den Rest als
 übersprungen samt Grund. `finalize` ist damit schlicht ein zweites `apply`.
@@ -230,13 +257,22 @@ Der Standardpfad kommt **ohne GitHub App und ohne Signierschlüssel** aus.
 `scripts/release.sh` läuft lokal: Version anheben, Commit mit der eigenen
 Git-Signatur, Branch pushen, Pull Request öffnen, Auto-Merge aktivieren.
 
-Begründung: Ein Pull Request, den `GITHUB_TOKEN` erstellt, löst keine Workflows
-aus. Ein so erzeugter Release-PR bekäme nie einen Check, `CI OK` bliebe aus,
-Auto-Merge zündete nie. Die PR-Erstellung braucht deshalb eine Identität, die
-keine Actions-Identität ist — entweder der Mensch oder eine App. Alles Übrige
-(Tag pushen, Release anlegen, Notes schreiben) kommt mit `GITHUB_TOKEN` aus; im
-Playground steht dort ein App-Token aus Gründen der Attribution, nicht der
-Notwendigkeit.
+Begründung: Ein Pull Request, den `GITHUB_TOKEN` erstellt, führt nicht zu einem
+Lauf, der von selbst durchläuft — er entsteht entweder gar nicht oder nur
+freigabepflichtig. In beiden Fällen wird `CI OK` ohne menschlichen Klick nicht
+grün, und Auto-Merge zündet nie. Die genaue Mechanik hat GitHub über die Jahre
+verändert; für dieses Design zählt allein die unveränderte Folge: **Die
+PR-Erstellung braucht eine Identität, die keine Actions-Identität ist** —
+entweder der Mensch oder eine App.
+
+Alles Übrige (Tag pushen, Release anlegen, Notes schreiben) kommt mit
+`GITHUB_TOKEN` aus; im Playground steht dort ein App-Token aus Gründen der
+Attribution, nicht der Notwendigkeit.
+
+„Ohne Signierschlüssel" heißt **ohne Schlüssel im Repository**. Der lokale
+Release-Commit setzt weiterhin eine funktionierende lokale Signierkonfiguration
+voraus — GPG, SSH oder S/MIME —, weil das Branch-Ruleset signierte Commits
+verlangt. `scripts/release.sh` prüft das vorab, statt am Push zu scheitern.
 
 Der Preis ist ehrlich zu benennen: Die Klassifizierung des Release-Commits
 verliert ihren Identitätsanker. `classify-release.sh` prüft heute
@@ -267,8 +303,16 @@ eine Markerzeile am Kopf jeder generierten Datei:
 # generated by rigitup — Änderungen gehören in rigitup.yaml
 ```
 
-Vorhanden heißt aktualisieren. Fehlend heißt: niemals überschreiben, sondern im
-Plan als Konflikt ausweisen, den Diff zeigen und einzeln bestätigen lassen.
+Vorhanden heißt aktualisieren. Fehlend heißt **Konflikt**: Die Datei wird im
+Plan gesondert ausgewiesen, `apply` überspringt sie und berichtet sie als offen.
+
+Übernehmen ist möglich, aber nie beiläufig: Erst `rigitup plan --diff <pfad>`
+zeigt, was sich änderte, dann übernimmt `rigitup apply --adopt <pfad>` genau
+diese eine Datei und ersetzt sie vollständig. Kein Merge, keine Sammelabfrage
+über mehrere Dateien, kein Standardweg. Die frühere Formulierung „Diff zeigen
+und einzeln bestätigen" widersprach dem „nie überschreiben" und ist damit
+aufgelöst: Der Standardlauf fasst fremde Dateien nicht an, und Übernahme ist ein
+eigener, benannter Vorgang pro Datei.
 
 Begründung: rigitup arbeitet mit **vorhandenen** Repositories. `justfile`,
 `.github/dependabot.yaml` und Workflows können bereits existieren. Ohne
@@ -286,12 +330,18 @@ Das ist hinnehmbar, solange es ehrlich modelliert wird:
 - Remote-Operationen laufen in fester, deterministischer Reihenfolge.
 - Jede Ressource wird **unmittelbar vor ihrem Schreibzugriff erneut gelesen**;
   weicht sie vom Stand ab, auf dem der Plan beruhte, bricht `apply` ab.
+- Nach dem Schreiben wird **erneut gelesen und verglichen**; stimmt das Ergebnis
+  nicht mit dem Soll überein, gilt die Änderung als fehlgeschlagen.
 - Am Ende steht ein Bericht mit `angewendet`, `fehlgeschlagen` und `offen`.
 - Ein erneutes `apply` setzt fort — das folgt aus der geforderten Idempotenz.
 
 Begründung: „Plan und Apply rufen denselben Code auf" schließt das Zeitfenster
-zwischen Anzeige und Bestätigung nicht. Das erneute Lesen schließt es, ohne
-ETags oder Fingerprint-Maschinerie, die v1 nicht braucht.
+zwischen Anzeige und Bestätigung nicht. Ehrlich ist: Das erneute Lesen davor
+**verkleinert** das Fenster, schließt es aber nicht — ohne ETag oder bedingte
+Mutation bleibt zwischen Lesen und Schreiben eine Lücke. Die Read-back-Prüfung
+danach fängt auf, was durchgerutscht ist, und macht den Fehlerfall sichtbar
+statt still. Echte Optimistic Concurrency braucht v1 nicht; sie ist nachrüstbar,
+sobald ein Endpunkt sie anbietet.
 
 ### 3.11 `gh` als Transport
 
@@ -318,10 +368,12 @@ defaultBranch: main
 profile: uv
 
 release:
+  enabled: true
   trigger: local # local | github-app
   signTags: false # true verlangt GPG-Schlüssel und Secrets
 
 images:
+  enabled: true
   policy: release # release | push
   cosign: true
 
@@ -367,17 +419,21 @@ Eigenschaften:
 
 ### 5.1 Resources
 
+Secrets tauchen hier bewusst **nicht** auf — sie sind `ManualRequirement`
+(5.3). Die Environment-Ressource verwaltet das Environment selbst, seine
+Schutzregeln und seine Variablen; die Existenz von `DOKPLOY_API_KEY` wird
+getrennt geprüft.
+
 | Ressource               | Phase     | Endpunkt                                             |
 | ----------------------- | --------- | ---------------------------------------------------- |
-| Labels                  | `setup`   | `/repos/{r}/labels`                                  |
-| Merge- und PR-Settings  | `setup`   | `PATCH /repos/{r}`                                   |
-| Actions-Permissions     | `setup`   | `/repos/{r}/actions/permissions` und `…/workflow`    |
-| Repository-Variablen    | `setup`   | `/repos/{r}/actions/variables`                       |
-| Repository-Secrets      | `setup`   | `/repos/{r}/actions/secrets` (nur Existenz)          |
-| `production`-Environment | `setup`  | `/repos/{r}/environments/production` inkl. Vars/Secrets |
-| Branch-Ruleset          | `protect` | `/repos/{r}/rulesets`                                |
-| Tag-Ruleset             | `protect` | `/repos/{r}/rulesets`                                |
-| Immutable Releases      | `protect` | `/repos/{r}/immutable-releases`                      |
+| Labels                   | `setup`   | `/repos/{r}/labels`                               |
+| Merge- und PR-Settings   | `setup`   | `PATCH /repos/{r}`                                |
+| Actions-Permissions      | `setup`   | `/repos/{r}/actions/permissions` und `…/workflow` |
+| Repository-Variablen     | `setup`   | `/repos/{r}/actions/variables`                    |
+| `production`-Environment | `setup`   | `/repos/{r}/environments/production` mit Schutzregeln und Variablen |
+| Tag-Ruleset              | `setup`   | `/repos/{r}/rulesets`                             |
+| Immutable Releases       | `setup`   | `/repos/{r}/immutable-releases`                   |
+| Branch-Ruleset           | `protect` | `/repos/{r}/rulesets`                             |
 
 Alle Endpunkte sind gegen die laufende API verifiziert, nicht aus der
 Dokumentation abgeleitet:
@@ -401,14 +457,35 @@ kennen.
 
 Blockieren `apply`, weil ohne sie nichts Sinnvolles geschehen kann.
 
-| Precondition                       | Fehlerfall enthält                                     |
-| ---------------------------------- | ------------------------------------------------------ |
-| `gh` vorhanden und authentifiziert | Hinweis auf `gh auth login`                            |
-| Repository existiert, Admin-Rechte | benötigte Berechtigung                                 |
-| Default-Branch stimmt              | Ist- und Soll-Wert                                     |
-| Check-Namen registriert            | Hinweis, zuerst den Bootstrap-PR grün werden zu lassen |
+| Precondition                        | Gilt für            | Fehlerfall enthält                                     |
+| ----------------------------------- | ------------------- | ------------------------------------------------------ |
+| `gh` vorhanden und authentifiziert  | alles               | Hinweis auf `gh auth login`                            |
+| Repository existiert, Admin-Rechte  | alles               | benötigte Berechtigung                                 |
+| Default-Branch stimmt               | alles               | Ist- und Soll-Wert                                     |
+| Fremde Workflows sind SHA-gepinnt   | Actions-Permissions | Datei, Zeile und das ungepinnte `uses:`                |
+| Fremde Workflows setzen `permissions:` | Actions-Permissions | betroffene Dateien (Warnung, blockiert nicht)       |
+| Check-Namen registriert             | Branch-Ruleset      | Hinweis, zuerst den Bootstrap-PR grün werden zu lassen |
 
-Die letzte gilt nur für die Phase `protect` und blockiert deshalb nur diese.
+Preconditions blockieren nicht pauschal, sondern **die Ressource, an der sie
+hängen**. Alles Übrige wird trotzdem angewendet.
+
+**SHA-Pinning ist der gefährlichste Fall.** rigitup setzt
+`sha_pinning_required` repositoryweit, arbeitet aber mit vorhandenen
+Repositories und fasst fremde Workflows nicht an. Enthält ein bestehender
+Workflow `actions/checkout@v6`, wird er durch genau diese Einstellung
+unbrauchbar — rigitup hätte also fremde Automatisierung abgeschaltet, ohne sie
+je angefasst zu haben.
+
+Deshalb liest rigitup vor dieser Änderung alle `.github/workflows/*.y*ml` und
+meldet jedes `uses:` ohne vollen 40-stelligen SHA mit Datei und Zeile. Drei
+Auswege: die fremden Workflows zuerst selbst pinnen, `overrides: {
+actions.shaPinning: skip }` setzen, oder nach dem Pinnen erneut `apply`.
+
+Dieselbe Untersuchung liefert die zweite Prüfung mit: Ein fremder Workflow ohne
+expliziten `permissions:`-Block verliert Schreibrechte, sobald die
+Standardberechtigung auf read-only fällt. Das ist weniger destruktiv — der
+Workflow läuft weiter und scheitert erst beim Schreiben —, deshalb Warnung statt
+Blockade.
 
 ### 5.3 ManualRequirements
 
@@ -433,6 +510,42 @@ ungleich projektspezifischer als ein Workflow; würde rigitup sie verwalten,
 besäße es den Build. Sie sind deshalb `ManualRequirement` mit präziser Meldung —
 und bei `images.enabled` beziehungsweise `deployment` ohne die Datei ist der
 Hinweis Teil jedes `plan`, nicht erst eine Überraschung im ersten CI-Lauf.
+
+### 5.4 `scripts/release.sh` als Zustandsmaschine
+
+`rigitup release <part>` hat einen bewusst engen Vertrag:
+
+```text
+rigitup release patch
+    → Repository-Wurzel finden
+    → rigitup.yaml und Argument validieren
+    → exec scripts/release.sh patch
+```
+
+Damit ist das eingecheckte, zum Repository passende Skript die **einzige**
+Release-Implementierung. `just release` und `rigitup release` sind zwei Zugänge
+zu derselben Datei und können nicht auseinanderlaufen.
+
+Das Skript hat dieselbe Ehrlichkeitspflicht wie `apply`: Es ist keine
+Transaktion. Mögliche Zwischenstände sind Versionsdateien geändert ohne Commit,
+Commit ohne Push, Branch ohne Pull Request, Pull Request ohne Auto-Merge. Es
+wird deshalb als idempotente Zustandsmaschine entworfen — ein zweiter Aufruf
+erkennt Branch, Commit und Pull Request und setzt ab der fehlenden Stufe fort
+oder nennt die Recovery-Anweisung.
+
+Vorprüfungen, alle vor der ersten Änderung:
+
+- `git fetch`, und lokales `main` entspricht exakt `origin/main`
+- Arbeitsbaum sauber, auf dem Default-Branch
+- `major|minor|patch` strikt validiert
+- lokale Commit-Signierung funktioniert (Testsignatur, nicht nur Konfiguration)
+- kein offener Release-Pull-Request
+- kein Tag `vX.Y.Z`
+- ein vorhandener Branch `release/vX.Y.Z` ist zulässig, **wenn** er zu genau
+  diesem Release gehört — dann wird fortgesetzt; sonst Abbruch
+
+Der letzte Punkt ist der Unterschied zwischen Wiederanlauf und Kollision und
+darf nicht zu „Branch existiert, also Abbruch" vereinfacht werden.
 
 ## 6. Architektur
 
@@ -519,10 +632,12 @@ nicht unterstützt" abgelehnt, statt still etwas Falsches zu tun.
     + 3 Variablen
 
   Übersprungen
-    – Rulesets: "CI OK" ist GitHub noch nicht bekannt
+    – Branch-Ruleset: "CI OK" ist GitHub noch nicht bekannt
+    – Actions-Permissions: release.yaml nutzt actions/checkout@v6
 
   Konflikt
-    ! justfile existiert und stammt nicht von rigitup   → Diff, dann fragen
+    ! justfile existiert und stammt nicht von rigitup
+        rigitup plan --diff justfile   ·   rigitup apply --adopt justfile
 
   Von Hand nötig
     ! Dockerfile fehlt, wird für Container-Builds gebraucht
@@ -559,7 +674,12 @@ rigitup audit                              # muss grün sein
 - Eine Einstellung mit `enforced_by_owner: true` gilt als erfüllt, nicht als
   Abweichung — rigitup versucht nicht, sie zu überschreiben.
 - Secrets werden benannt an Reusable Workflows weitergegeben, nie über
-  `secrets: inherit`.
+  `secrets: inherit`. Einzige mögliche Ausnahme ist der Deploy-Aufrufer, falls
+  Phase 0 zeigt, dass das Environment-Secret anders nicht ankommt; sie wäre dann
+  auf diesen einen Aufruf begrenzt und dokumentiert.
+- Bevor SHA-Pinning erzwungen oder die Standardberechtigung gesenkt wird, werden
+  vorhandene Workflows untersucht; brechende Fälle blockieren genau diese
+  Ressource und werden mit Datei und Zeile genannt.
 - Wer den Release-PR erstellt, aktiviert auch Auto-Merge. Bei erzwungenen
   Signaturen kann ein Pull Request auf GitHub nur vom Autor per Squash gemergt
   werden; eine Trennung bräche die Release-Kette.
@@ -599,8 +719,12 @@ Wegwerf-Repository mit eigenen Credentials — und kein Gate für Increment 1.
 - [ ] Ein Wiederholungslauf erzeugt einen leeren Plan.
 - [ ] Fehlende Preconditions führen zu einer Meldung, die den nächsten Schritt
       benennt, nicht zu einem Stacktrace.
-- [ ] Eine fremde Datei am selben Pfad wird als Konflikt gezeigt, nie
-      überschrieben.
+- [ ] Eine fremde Datei am selben Pfad wird als Konflikt gezeigt und
+      übersprungen; nur `--adopt <pfad>` ersetzt sie.
+- [ ] Ein Repository mit einem ungepinnten fremden Workflow bekommt
+      SHA-Pinning nicht gesetzt, sondern Datei und Zeile genannt.
+- [ ] `scripts/release.sh` setzt nach einem Abbruch in jeder der vier Stufen
+      korrekt fort.
 - [ ] Ein `apply`, das mittendrin abbricht, berichtet angewendet, fehlgeschlagen
       und offen — und ein erneuter Lauf setzt fort.
 - [ ] Ändert sich eine Ressource zwischen `plan` und Bestätigung, bricht `apply`
