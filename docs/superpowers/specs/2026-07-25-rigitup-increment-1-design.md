@@ -396,7 +396,7 @@ labels:
 Eigenschaften:
 
 - **Secrets kommen nicht vor**, weder Werte noch Namen. Welche Secrets nötig
-  sind, leitet rigitup aus der Konfiguration ab (siehe 5.2). Damit gibt es keine
+  sind, leitet rigitup aus der Konfiguration ab (siehe 5.3). Damit gibt es keine
   Liste, deren Pflege man vergessen kann.
 - **`defaultBranch` ist eine Behauptung, keine Einstellung.** rigitup ändert den
   Default-Branch nicht, sondern prüft ihn als Precondition und bricht bei
