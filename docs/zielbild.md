@@ -15,7 +15,7 @@ während der Entwicklung ändern.
 
 rigitup macht aus einem vorhandenen uv-, Next- oder Turborepo ein reproduzierbar
 konfiguriertes GitHub-Repository mit getesteter CI/CD — Dateien und
-GitHub-Einstellungen in einem Durchlauf.
+GitHub-Einstellungen in einem geführten, zweiphasigen Ablauf.
 
 Es generiert pro Projektform nur die Jobs, die diese Form auch braucht: Ein
 uv-Projekt führt niemals eine Node- oder Turbo-Action aus.
@@ -40,7 +40,9 @@ $ rigitup init
 ? Port                                 8000
 ? Health-Pfad                          /health
 ? Container nach GHCR veröffentlichen  Ja
-? Releases mit signierten Tags         Ja
+? Releases                             Ja
+? Release-Auslöser                     lokal — `just release patch`
+? Git-Tags signieren                   Nein   (Images signiert Cosign)
 ? Cosign-Signaturen                    Ja
 ? Deployment                           Dokploy, zunächst deaktiviert
 ? Dokploy-Basis-URL                    https://deploy.example.com
@@ -50,9 +52,9 @@ $ rigitup init
   Dateien im Arbeitsbaum
     +  rigitup.yaml
     +  justfile
+    +  scripts/release.sh                    58 Zeilen
     +  .github/workflows/ci.yaml             42 Zeilen
     +  .github/workflows/metadata.yaml       18 Zeilen
-    +  .github/workflows/version-bump.yaml   21 Zeilen
     +  .github/release.yaml
     +  .github/dependabot.yaml
 
@@ -64,9 +66,8 @@ $ rigitup init
                     Squash-Titel = PR-Titel · Squash-Body leer
     ~  Actions      Standardberechtigung read-only
                     Actions dürfen keine Pull Requests freigeben
-    +  Variable     BOT_CLIENT_ID · BOT_LOGIN
-                    TAG_SIGNER_LOGIN · TAG_SIGNER_NAME · TAG_SIGNER_EMAIL
-                    IMAGE_BUILD_POLICY=release · COSIGN_ENABLED=true
+                    Actions müssen auf volle Commit-SHAs gepinnt sein
+    +  Variable     IMAGE_BUILD_POLICY=release · COSIGN_ENABLED=true
                     PRODUCTION_DEPLOY_ENABLED=false
     +  Environment  production · nur geschützte Branches
                     DOKPLOY_BASE_URL · DOKPLOY_COMPOSE_ID · PRODUCTION_API_URL
@@ -78,24 +79,17 @@ $ rigitup init
        → nach dem ersten grünen CI-Lauf erneut `rigitup apply`
 
   Bleibt für dich
-    !  GitHub App auf dieses Repository installieren
-         vorhandene wiederverwenden oder neu anlegen — eine App pro Account
-         genügt für beliebig viele Repositories
-         https://github.com/settings/apps/new
-         Contents, Issues, Pull requests, Workflows — je read/write
-    !  Secret BOT_PRIVATE_KEY
-         gh secret set BOT_PRIVATE_KEY < app-private-key.pem
-    !  GPG-Signaturschlüssel erzeugen und im GitHub-Konto registrieren
-    !  Secret TAG_GPG_PRIVATE_KEY und TAG_GPG_PASSPHRASE
     !  Secret DOKPLOY_API_KEY im Environment production
+         erst nötig, bevor du Deployment einschaltest
 
   Unangetastet
     ·  9 Label, die rigitup nicht kennt   (labels.exclusive: false)
+    ·  Dockerfile · compose.dokploy.yaml   vorhanden, gehören dir
 
 ? Anwenden (y/N) › y
 
   ✓ 7 Dateien geschrieben
-  ✓ 10 Label · Merge-Settings · Actions-Permissions · 8 Variablen
+  ✓ 10 Label · Merge-Settings · Actions-Permissions · 3 Variablen
   ✓ Environment production
 
   Weiter:
@@ -131,8 +125,15 @@ $ rigitup audit
 ### 2.3 Alltag
 
 ```console
-$ just release patch          # ruft gh direkt, nicht rigitup
-  → version-bump.yaml ausgelöst · Release-PR wird von der App geöffnet
+$ just release patch          # ruft scripts/release.sh, nicht rigitup
+
+  Vorprüfung   Arbeitsbaum sauber · auf main · kein offener Release-PR
+  Version      0.4.2 → 0.4.3   pyproject.toml · uv.lock
+  Commit       release(patch): v0.4.3          signiert mit deinem Schlüssel
+  Branch       release/v0.4.3 gepusht
+  PR #47       release(patch): v0.4.3   Label: deployment   Auto-Merge aktiv
+
+  → CI läuft · nach Grün merged GitHub squash und main CI released
 
 $ rigitup audit               # nach einer Woche, gegen Klick-Drift
   ✗ Actions-Permissions
@@ -156,8 +157,9 @@ $ rigitup plan
   Dateien
     ~  .github/workflows/ci.yaml
          uses: …/uv-ci.yaml@a1b2c3d  →  @f9e8d7c    (v1.4.0 → v1.6.0)
-    ~  .github/workflows/release.yaml
          uses: …/release.yaml@a1b2c3d  →  @f9e8d7c
+    ~  .github/workflows/metadata.yaml
+         uses: …/metadata.yaml@a1b2c3d  →  @f9e8d7c
 
   GitHub
     ~  Branch-Ruleset
@@ -221,12 +223,12 @@ Ein eingerichtetes Repository darf **nicht** rigitup brauchen, um betrieben zu
 werden. Wer nur releasen will, soll nichts installieren müssen.
 
 Das generierte `justfile` liefert deshalb die einheitliche Oberfläche über alle
-drei Profile, ruft aber `gh` direkt auf — und `gh` ist ohnehin Voraussetzung des
-gesamten Setups:
+drei Profile, ruft aber ein ebenfalls generiertes Skript auf — mit `git` und
+`gh` als einzigen Werkzeugen, die das Setup ohnehin voraussetzt:
 
 ```make
 release part="patch":
-    gh workflow run version-bump.yaml --ref main -f part={{part}}
+    scripts/release.sh {{part}}
 ```
 
 `just release patch` heißt damit in jedem Profil gleich, egal ob dahinter uv,
@@ -235,12 +237,73 @@ zur Laufzeit.
 
 `rigitup release <part>` existiert als Alias für dieselbe Wirkung — bequem für
 den, der rigitup ohnehin installiert hat, aber von keinem Repository
-vorausgesetzt. Sobald es echte Vorprüfungen leistet, die `gh` nicht kann — kein
-offener Release-PR, Manifeste synchron, sauberer Arbeitsbaum, korrekter Branch —
-kann das `justfile`-Target darauf umgestellt werden. Erst dann hat es die
-Abhängigkeit verdient.
+vorausgesetzt.
 
-## 5. Fernziel: rigitup in der Pipeline
+## 5. Der Release-Pfad
+
+Im Standardfall gibt es **keine GitHub App**. `scripts/release.sh` läuft auf
+deinem Rechner: Version in den Manifesten anheben, Commit mit deinem eigenen
+GPG-Schlüssel signieren, Branch pushen, Pull Request öffnen, Auto-Merge
+aktivieren. Danach übernimmt CI wie bei jedem anderen Pull Request.
+
+Der Grund für diesen Zuschnitt: Ein Pull Request, den `GITHUB_TOKEN` erstellt,
+löst keine Workflows aus — GitHub verhindert das gegen Rekursion. Ein solcher
+Release-PR bekäme nie einen Check, `CI OK` bliebe aus, Auto-Merge zündete nie.
+Deshalb braucht die PR-Erstellung eine Identität, die keine Actions-Identität
+ist: entweder du selbst oder eine GitHub App. Alles Übrige — signierten Tag
+pushen, Release anlegen, Notes schreiben — kommt mit `GITHUB_TOKEN` aus.
+
+Was der lokale Weg gewinnt: keine App, kein privater Schlüssel in irgendeinem
+Repository, drei Konfigurationswerte weniger, und die Signaturpflicht bekommt
+ihren Sinn zurück, weil der Release-Commit deine Signatur trägt statt der eines
+Bots.
+
+Was er kostet: Ein Release braucht einen Checkout und die lokale Toolchain. Und
+die Klassifizierung des Release-Commits verliert ihren Identitätsanker — sie
+kann nicht mehr „der Bot hat ihn erstellt" prüfen, sondern nur noch, dass Inhalt
+und Form stimmen: Branch `release/vX.Y.Z`, exakter Titel, `deployment`-Label,
+ausschließlich Manifest- und Lockdateien geändert, Versionen konsistent. Die
+Aussage wird schwächer: „mechanisch korrekt" statt „unberührt".
+
+**Die App bleibt als Option**, für Repositories, die freihändige Releases aus
+der GitHub-Oberfläche brauchen oder mehrere Beitragende haben. Dann gilt der
+Identitätsanker wieder, und es kommt eine `version-bump.yaml` samt
+`BOT_CLIENT_ID`, `BOT_LOGIN` und `BOT_PRIVATE_KEY` hinzu. Die Wahl steht in
+`rigitup.yaml` und ist keine Kommandozeilenoption, weil `audit` sie kennen muss.
+
+Wer die App wählt, muss ihren Radius kennen: Der private Schlüssel gilt für
+**alle** Installationen dieser App. Ein kompromittierter Workflow in einem
+Repository erreicht damit jedes andere, auf dem sie installiert ist. Die
+App-Grenze ist deshalb eine Vertrauensgrenze und eine bewusste Entscheidung —
+nicht „eine pro Account, weil es bequem ist".
+
+### Tag-Signatur
+
+Standardmäßig **nicht**. Der annotierte Tag entsteht in beiden Release-Pfaden in
+CI — er muss auf den Squash-Merge-Commit zeigen, den es beim Öffnen des Pull
+Requests noch nicht gibt, also kann er nicht lokal entstehen. Ihn zu signieren
+verlangt einen GPG-Signierschlüssel als Repository-Secret, den eingecheckten
+öffentlichen Schlüssel und die Überwachung seines Ablaufdatums.
+
+Was auch ohne Signatur bleibt: Das Tag-Ruleset blockiert Änderung, Löschung und
+Force-Push. Releases sind unveränderlich. Und Cosign signiert weiterhin die
+Image-Digests — keyless über OIDC, ganz ohne gespeichertes Geheimnis. Signiert
+ist damit das, was tatsächlich deployt wird; unsigniert bleibt nur die
+Git-Referenz darauf.
+
+**Zuschaltbar in `rigitup.yaml`**, für Repositories, deren Konsumenten die
+Herkunft der Git-Historie unabhängig prüfen wollen. Dann gilt wieder die
+Konstruktion aus dem Playground: öffentlicher Schlüssel im Repository,
+Signierschlüssel als Secret, und CI verifiziert die Signatur sowohl über GitHub
+als auch selbst gegen den eingecheckten Schlüssel. Der Vertrauensanker liegt
+dann im Code-Review — ein Schlüsselwechsel braucht einen Pull Request.
+
+## 6. Hypothese: rigitup in der Pipeline
+
+Dieser Abschnitt beschreibt eine Richtung, kein zugesagtes Ziel. Er wird erst
+umgesetzt, wenn die betroffenen Shell-Skripte stabil sind **und** sich zeigen
+lässt, dass eine Go-Fassung Wartung spart statt nur Code zu verschieben.
+
 
 Die Shell-Skripte des Playgrounds — Smoke-Test, Release-Klassifizierung,
 Versionsauflösung, Digest-Sammlung, Tag-Signierung, Dokploy-Deployment — werden
@@ -260,38 +323,40 @@ zu Go mit Tabellentests. Und derselbe Code läuft lokal:
 $ rigitup deploy dokploy --manifest release-manifest.json --dry-run
 ```
 
-Das ist ausdrücklich ein Fernziel, kein Bestandteil der ersten drei Increments.
-Es prägt aber jetzt schon eine Entscheidung: Die Reusable Workflows werden so
-geschnitten, dass ein Schritt durch einen `rigitup`-Aufruf ersetzt werden kann,
-ohne den Workflow umzubauen.
+Es prägt jetzt schon eine Entscheidung, die nichts kostet: Die Reusable
+Workflows werden so geschnitten, dass ein Schritt später durch einen
+`rigitup`-Aufruf ersetzt werden könnte, ohne den Workflow umzubauen.
 
 Voraussetzung dafür ist ein Release-Binary — rigitup muss sich also irgendwann
 selbst einrichten. Das ist ein guter Lackmustest, kein Zirkelschluss.
 
-Das widerspricht Abschnitt 4 nicht. Eine Abhängigkeit, die eine Setup-Action
+Das widerspricht Abschnitt 4 („rigitup ist keine Projektabhängigkeit") nicht.
+Eine Abhängigkeit, die eine Setup-Action
 automatisch auflöst und auf eine Version pinnt, ist etwas anderes als eine, die
 jeder Entwickler auf seinem Rechner installieren muss. Die Grenze bleibt: **kein
 Arbeitsschritt am lokalen Rechner setzt rigitup voraus.**
 
-## 6. Grenzen
+## 7. Grenzen
 
 rigitup tut diese Dinge **nie**, auch nicht auf Wunsch:
 
 - direkt auf den Default-Branch pushen
 - den Default-Branch ändern
+- eine Datei überschreiben, die es nicht selbst erzeugt hat
+- ein Dockerfile, eine Compose-Datei oder Anwendungscode verwalten
 - eine GitHub App anlegen oder installieren
 - einen GPG-Schlüssel erzeugen oder in einem GitHub-Konto registrieren
 - Secret-Werte lesen, ausgeben oder als Prozessargument übergeben
 - Rulesets aktivieren, bevor die erforderlichen Checks GitHub bekannt sind
-- eine Organisationsrichtlinie umgehen
+- eine Einstellung überschreiben, die der Owner erzwingt
 - eine unbekannte Ressource löschen, solange `exclusive: false` gilt
-- ein Repository anlegen oder Anwendungscode erzeugen
+- ein Repository anlegen
 
 Nicht unterstützt: Windows · GitHub Enterprise Server · npm, Yarn, Bun · andere
 CI-Anbieter · andere Registries als GHCR · andere Deployment-Provider als
 Dokploy · beliebige Projektstrukturen jenseits der drei Formen.
 
-## 7. Invarianten
+## 8. Invarianten
 
 Jedes Increment wird gegen diese Aussagen geprüft. Eine verletzte Invariante ist
 ein Fehler, keine Abwägung.
@@ -305,15 +370,28 @@ ein Fehler, keine Abwägung.
    schreibende Anfrage. Prüfbar, weil der Fake-Transport im Test jede
    Schreiboperation als Testfehler wertet.
 4. **Plan gleich Apply** — Was `apply` tut, hat `plan` vorher genau so gezeigt.
-   Garantiert dadurch, dass beide denselben Code aufrufen.
-5. **Secret-Dichtheit** — Kein Secret-Wert erscheint in `argv`, stdout, stderr
+   Dass beide denselben Code aufrufen, genügt dafür nicht: Zwischen Anzeige und
+   Ausführung kann sich der Istzustand ändern. Deshalb liest `apply` jede
+   Ressource unmittelbar vor ihrem Schreibzugriff erneut und bricht ab, wenn sie
+   nicht mehr dem Stand entspricht, auf dem der Plan beruhte.
+5. **Kein Teilzustand ohne Bericht** — `apply` ist keine Transaktion. Bricht es
+   ab, nennt es angewendet, fehlgeschlagen und offen — und ein erneutes `apply`
+   setzt sauber fort.
+6. **Dateibesitz** — rigitup ändert nur Dateien, die es selbst erzeugt hat,
+   erkennbar an einer Markerzeile. Eine fremde Datei am selben Pfad wird nie
+   überschrieben, sondern als Diff gezeigt und einzeln bestätigt.
+7. **Secret-Dichtheit** — Kein Secret-Wert erscheint in `argv`, stdout, stderr
    oder einer Fehlermeldung.
-6. **Reihenfolgesicherheit** — Ein Ruleset wird nie aktiv, bevor die von ihm
+8. **Reihenfolgesicherheit** — Ein Ruleset wird nie aktiv, bevor die von ihm
    geforderten Checks existieren.
-7. **Reproduzierbarkeit** — Dieselbe rigitup-Version mit derselben
-   `rigitup.yaml` erzeugt in zwei Repositories denselben Zustand.
-8. **Ehrlichkeit über Grenzen** — Was rigitup nicht kann, erscheint als
-   benannter Schritt mit ausführbarer Anweisung, nie als stiller Erfolg.
-9. **Kein Datenverlust ohne Zustimmung** — Löschungen werden im Plan gesondert
-   ausgewiesen und einzeln bestätigt.
+9. **Autor und Auto-Merge sind dieselbe Identität** — Bei erzwungenen Signaturen
+   kann ein Pull Request auf GitHub nur vom Autor per Squash gemergt werden. Wer
+   den Release-PR erstellt, muss deshalb auch Auto-Merge aktivieren. Ein
+   Umbau, der beides trennt, bricht die Release-Kette.
+10. **Reproduzierbarkeit** — Dieselbe rigitup-Version mit derselben
+    `rigitup.yaml` erzeugt in zwei Repositories denselben Zustand.
+11. **Ehrlichkeit über Grenzen** — Was rigitup nicht kann, erscheint als
+    benannter Schritt mit ausführbarer Anweisung, nie als stiller Erfolg.
+12. **Kein Datenverlust ohne Zustimmung** — Löschungen werden im Plan gesondert
+    ausgewiesen und einzeln bestätigt.
 
