@@ -78,7 +78,9 @@ $ rigitup init
        → nach dem ersten grünen CI-Lauf erneut `rigitup apply`
 
   Bleibt für dich
-    !  GitHub App anlegen und auf dieses Repository installieren
+    !  GitHub App auf dieses Repository installieren
+         vorhandene wiederverwenden oder neu anlegen — eine App pro Account
+         genügt für beliebig viele Repositories
          https://github.com/settings/apps/new
          Contents, Issues, Pull requests, Workflows — je read/write
     !  Secret BOT_PRIVATE_KEY
