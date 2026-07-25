@@ -474,6 +474,6 @@ Kein Test spricht mit echtem GitHub.
   eingerichtetes Repository rigitup zum Betrieb braucht.
 
 Zwei Punkte, die vorher hier standen, beantwortet inzwischen das Zielbild
-(`2026-07-25-rigitup-zielbild.md`): `audit` in CI und die Ablösung der
+(`docs/zielbild.md`): `audit` in CI und die Ablösung der
 Shell-Skripte durch rigitup-Unterkommandos sind erklärte Fernziele, aber nicht
 Teil der ersten drei Increments.

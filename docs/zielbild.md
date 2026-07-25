@@ -1,14 +1,15 @@
 # rigitup — Zielbild
 
-Datum: 2026-07-25
-Status: Richtungsvorgabe, kein Umsetzungsauftrag
-
 Dieses Dokument beschreibt rigitup im fertigen Zustand. Es dient drei Zwecken:
-Jedes Increment wird dagegen validiert, Folge-Increments müssen ihre Grundlagen
-nicht neu verhandeln, und das Werkzeug wird greifbar, bevor es existiert.
+Jede Änderung wird dagegen validiert, neue Arbeit muss ihre Grundlagen nicht neu
+verhandeln, und das Werkzeug bleibt greifbar beschrieben statt nur implementiert.
 
-Die Sitzungen sind erfunden, aber realistisch gemeint. Wo die Umsetzung später
+Die Sitzungen sind erfunden, aber realistisch gemeint. Wo die Umsetzung
 abweicht, ist dieses Dokument nachzuziehen — nicht stillschweigend zu ignorieren.
+
+Es beschreibt das Ziel, nicht den Weg dorthin. Reihenfolge und Zuschnitt der
+Umsetzung stehen in den Specs unter `docs/superpowers/specs/`, weil sie sich
+während der Entwicklung ändern.
 
 ## 1. In drei Sätzen
 
@@ -314,18 +315,3 @@ ein Fehler, keine Abwägung.
 9. **Kein Datenverlust ohne Zustimmung** — Löschungen werden im Plan gesondert
    ausgewiesen und einzeln bestätigt.
 
-## 8. Weg dorthin
-
-| Increment | Liefert                                                     | Vom Zielbild erreicht      |
-| --------- | ----------------------------------------------------------- | -------------------------- |
-| Phase 0   | uv-Referenz von Hand, grün, im Workflow-Repository          | —                          |
-| 1         | `init`, `plan`, `apply`, `audit`, `release` für `uv`        | Abschnitt 2 vollständig    |
-| 2         | Profil `next`                                                | Abschnitt 3, erster Teil   |
-| 3         | Profil `turbo` inklusive Workspace-Erkennung                | Abschnitt 3, zweiter Teil  |
-| später    | Release-Binary, `audit --json` in CI                        | Abschnitt 5, Voraussetzung |
-| später    | Shell-Skripte als `rigitup`-Unterkommandos                  | Abschnitt 5                |
-| später    | `init --inline` als Eject aus den Reusable Workflows        | —                          |
-
-Increment 1 ist damit nicht ein Zwischenschritt, sondern Abschnitt 2 dieses
-Dokuments in lauffähig. Increment 2 und 3 fügen Profile hinzu, ohne die
-Mechanik anzufassen — wenn sie es doch tun müssen, war der Schnitt falsch.
