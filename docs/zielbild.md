@@ -17,8 +17,8 @@ rigitup macht aus einem vorhandenen uv-, Next- oder Turborepo ein reproduzierbar
 konfiguriertes GitHub-Repository mit getesteter CI/CD — Dateien und
 GitHub-Einstellungen in einem geführten, zweiphasigen Ablauf.
 
-Es generiert pro Projektform nur die Jobs, die diese Form auch braucht: Ein
-uv-Projekt führt niemals eine Node- oder Turbo-Action aus.
+Es generiert pro Projektform nur die Jobs, die diese Form auch braucht: In einem
+uv-Projekt läuft kein Node-Setup, kein pnpm und kein Turbo.
 
 Was rigitup nicht selbst tun kann, sagt es präzise, mit dem nächsten Schritt im
 Klartext, statt es zu verschweigen oder zu simulieren.
@@ -31,7 +31,7 @@ Klartext, statt es zu verschweigen oder zu simulieren.
 $ cd ~/Coding/example-api
 $ rigitup init
 
-  rigitup 1.0.0 · Workflows v1.4.0 (a1b2c3d)
+  rigitup 1.0.0 · leonweimann/rigitup-workflows v1.4.0 (a1b2c3d)
 
   Repository   leonweimann/example-api
   Projektform  uv   pyproject.toml, uv.lock, kein package.json
@@ -79,6 +79,9 @@ $ rigitup init
        → nach dem ersten grünen CI-Lauf erneut `rigitup apply`
 
   Bleibt für dich
+    !  Lokale Commit-Signierung einrichten
+         das Branch-Ruleset verlangt signierte Commits
+         git config --get gpg.format  →  nicht gesetzt
     !  Secret DOKPLOY_API_KEY im Environment production
          erst nötig, bevor du Deployment einschaltest
 
@@ -124,7 +127,8 @@ $ rigitup audit
 ```console
 $ just release patch          # ruft scripts/release.sh, nicht rigitup
 
-  Vorprüfung   Arbeitsbaum sauber · auf main · kein offener Release-PR
+  Vorprüfung   Arbeitsbaum sauber · main == origin/main · kein offener Release-PR
+               Testsignatur erfolgreich (ssh)
   Version      0.4.2 → 0.4.3   pyproject.toml · uv.lock
   Commit       release(patch): v0.4.3          signiert mit deinem Schlüssel
   Branch       release/v0.4.3 gepusht
@@ -159,15 +163,61 @@ $ rigitup plan
          uses: …/metadata.yaml@a1b2c3d  →  @f9e8d7c
 
   GitHub
-    ~  Branch-Ruleset
-         + erforderlich: Dependency review        (neu in v1.6.0)
+    –  Branch-Ruleset  übersprungen
+         + erforderlich: Dependency review   (neu in v1.6.0)
+         "Dependency review" ist GitHub noch nicht bekannt
+         → nach dem ersten grünen Lauf mit den neuen Workflows erneut `apply`
 
   Änderungen in v1.5.0 und v1.6.0
     · uv-Cache berücksichtigt jetzt auch .python-version
     · Dependency review als erforderlicher Check
 
-$ rigitup apply && git commit -am "ci: workflows auf v1.6.0" && git push
+$ rigitup apply
+$ git switch -c ci/workflows-v1.6.0
+$ git commit -am "ci: workflows auf v1.6.0" && git push -u origin HEAD
+$ gh pr create        # nach grünem CI mergen, dann:
+$ rigitup apply       # zieht den neuen Required Check nach
 ```
+
+Das Upgrade folgt derselben Zweiphasigkeit wie die Einrichtung, und aus
+demselben Grund: Ein neuer erforderlicher Check kann erst gefordert werden, wenn
+GitHub seinen Namen kennt. Und weil das Branch-Ruleset einen Pull Request
+verlangt, geht auch das Upgrade über einen — rigitup pusht nie auf `main`.
+
+### 2.5 Deployment scharfschalten
+
+Einmalig, bewusst getrennt vom Rest: Das erste Deployment hat keinen
+verifizierten Vorgängerstand, auf den es zurückrollen könnte.
+
+```console
+$ gh secret set DOKPLOY_API_KEY --env production
+$ gh workflow run deploy.yaml --ref main -f version=… -f tag=… -f sha=…
+```
+
+Ein manueller Aufruf des Deploy-Workflows ist per Konstruktion **immer** ein
+Trockenlauf. Er prüft Release-Identität, Digests, Signaturen, API-Zugang,
+Compose-Quelle, öffentliche Endpunkte und das Rendering — und fasst Dokploy
+nicht an.
+
+```console
+$ $EDITOR rigitup.yaml        # deployment.enabled: true
+$ rigitup plan
+
+  GitHub
+    ~  Variable  PRODUCTION_DEPLOY_ENABLED   false → true
+
+  Bleibt für dich
+    ✓  Secret DOKPLOY_API_KEY im Environment production   vorhanden
+
+$ rigitup apply
+$ just release patch
+```
+
+Ab hier deployt jedes stabile Release automatisch mit exakten Digests und rollt
+bei fehlgeschlagenem Health-Check auf den verifizierten Vorstand zurück. Der
+Killswitch bleibt eine Variable — ihn umzulegen ist wieder eine Änderung an
+`rigitup.yaml`, kein Klick im Web-UI, sonst meldet `audit` beim nächsten Lauf
+eine Abweichung.
 
 ## 3. Die Konfiguration
 
@@ -266,8 +316,19 @@ Workspaces samt erkannter Form und fragt, welche davon deploybar sind:
 ```
 
 Nur diese drei landen in Docker-Matrix, Release-Manifest und Deployment. `ui`
-wird gebaut und getestet, aber nie containerisiert. Der Aufrufer zieht
-`turbo-ci.yaml` mit Turbo-Cache und beiden Toolchains.
+wird gebaut und getestet, aber nie containerisiert.
+
+Der Aufrufer zieht **keinen Sammel-Workflow**, sondern pro vorhandener Toolchain
+einen reinen: `turbo-node.yaml` für den pnpm-Teil, `turbo-uv.yaml` für den
+Python-Teil. Ein Turborepo ohne uv-Workspace bekommt den zweiten Job gar nicht
+erst — das ist Invariante 1 auf Aufruferebene.
+
+**Die Workspace-Erkennung folgt eigenen Regeln.** Die Wurzelerkennung „`uv`
+heißt: kein `package.json`" gilt hier nicht: Ein uv-Workspace in einem Turborepo
+trägt in aller Regel einen dünnen `package.json`-Wrapper, damit Turbo seine
+Tasks im selben Graphen einplanen kann. Auf Workspace-Ebene entscheidet
+deshalb, ob `pyproject.toml` und `uv.lock` vorhanden sind, und ob die
+`package.json` nur Skripte enthält, die an `uv run` delegieren.
 
 ## 5. Kommandofläche
 
@@ -289,8 +350,10 @@ Ein eingerichtetes Repository darf **nicht** rigitup brauchen, um betrieben zu
 werden. Wer nur releasen will, soll nichts installieren müssen.
 
 Das generierte `justfile` liefert deshalb die einheitliche Oberfläche über alle
-drei Profile, ruft aber ein ebenfalls generiertes Skript auf — mit `git` und
-`gh` als einzigen Werkzeugen, die das Setup ohnehin voraussetzt:
+drei Profile, ruft aber ein ebenfalls generiertes Skript auf. Dessen
+Voraussetzungen sind `just`, `git`, `gh` und die Projekt-Toolchain, die ein
+Entwickler-Checkout ohnehin hat — im uv-Profil also `uv`, weil der Versionsbump
+`pyproject.toml` **und** `uv.lock` anfassen muss:
 
 ```make
 release part="patch":
@@ -309,15 +372,17 @@ eine gibt.
 ## 6. Der Release-Pfad
 
 Im Standardfall gibt es **keine GitHub App**. `scripts/release.sh` läuft auf
-deinem Rechner: Version in den Manifesten anheben, Commit mit deinem eigenen
-GPG-Schlüssel signieren, Branch pushen, Pull Request öffnen, Auto-Merge
-aktivieren. Danach übernimmt CI wie bei jedem anderen Pull Request.
+deinem Rechner: Version in den Manifesten anheben, Commit mit deiner eigenen
+Git-Signatur versehen — GPG, SSH oder S/MIME, je nach lokaler Konfiguration —,
+Branch pushen, Pull Request öffnen, Auto-Merge aktivieren. Danach übernimmt CI
+wie bei jedem anderen Pull Request.
 
 Der Grund für diesen Zuschnitt: Ein Pull Request, den `GITHUB_TOKEN` erstellt,
-löst keine Workflows aus — GitHub verhindert das gegen Rekursion. Ein solcher
-Release-PR bekäme nie einen Check, `CI OK` bliebe aus, Auto-Merge zündete nie.
+führt nicht zu einem Lauf, der von selbst durchläuft — er entsteht entweder gar
+nicht oder nur freigabepflichtig. In beiden Fällen wird `CI OK` ohne
+menschlichen Klick nicht grün und Auto-Merge zündet nie.
 Deshalb braucht die PR-Erstellung eine Identität, die keine Actions-Identität
-ist: entweder du selbst oder eine GitHub App. Alles Übrige — signierten Tag
+ist: entweder du selbst oder eine GitHub App. Alles Übrige — Tag
 pushen, Release anlegen, Notes schreiben — kommt mit `GITHUB_TOKEN` aus.
 
 Was der lokale Weg gewinnt: keine App, kein privater Schlüssel in irgendeinem
@@ -371,8 +436,9 @@ Dieser Abschnitt beschreibt eine Richtung, kein zugesagtes Ziel. Er wird erst
 umgesetzt, wenn die betroffenen Shell-Skripte stabil sind **und** sich zeigen
 lässt, dass eine Go-Fassung Wartung spart statt nur Code zu verschieben.
 
-
-Die Shell-Skripte des Playgrounds — Smoke-Test, Release-Klassifizierung,
+Die Shell-Skripte aus `leonweimann/github-actions-playground`, dem
+Referenz-Repository, aus dem die Workflows stammen — Smoke-Test,
+Release-Klassifizierung,
 Versionsauflösung, Digest-Sammlung, Tag-Signierung, Dokploy-Deployment — werden
 schrittweise zu rigitup-Unterkommandos:
 
@@ -394,8 +460,11 @@ Es prägt jetzt schon eine Entscheidung, die nichts kostet: Die Reusable
 Workflows werden so geschnitten, dass ein Schritt später durch einen
 `rigitup`-Aufruf ersetzt werden könnte, ohne den Workflow umzubauen.
 
-Voraussetzung dafür ist ein Release-Binary — rigitup muss sich also irgendwann
-selbst einrichten. Das ist ein guter Lackmustest, kein Zirkelschluss.
+Voraussetzung dafür ist ein Release-Binary. rigitup kann sich dafür nicht selbst
+einrichten — es ist ein Go-Repository, und eine Go-Projektform gibt es nicht.
+Sein eigenes Repository bekommt eine Release-Pipeline nach denselben Prinzipien,
+aber von Hand geschrieben. Dasselbe gilt für `rigitup-workflows`, das aus YAML
+und Shell besteht.
 
 Das widerspricht Abschnitt 5 („rigitup ist keine Projektabhängigkeit") nicht.
 Eine Abhängigkeit, die eine Setup-Action
@@ -412,7 +481,8 @@ rigitup tut diese Dinge **nie**, auch nicht auf Wunsch:
 - eine Datei überschreiben, die es nicht selbst erzeugt hat
 - ein Dockerfile, eine Compose-Datei oder Anwendungscode verwalten
 - eine GitHub App anlegen oder installieren
-- einen GPG-Schlüssel erzeugen oder in einem GitHub-Konto registrieren
+- einen Signierschlüssel erzeugen, konfigurieren oder in einem GitHub-Konto
+  registrieren
 - Secret-Werte lesen, ausgeben oder als Prozessargument übergeben
 - Rulesets aktivieren, bevor die erforderlichen Checks GitHub bekannt sind
 - eine Einstellung überschreiben, die der Owner erzwingt
@@ -428,9 +498,15 @@ Dokploy · beliebige Projektstrukturen jenseits der drei Formen.
 Jedes Increment wird gegen diese Aussagen geprüft. Eine verletzte Invariante ist
 ein Fehler, keine Abwägung.
 
-1. **Profilreinheit** — Ein generierter Workflow enthält keinen Job für eine
-   Toolchain, die das Projekt nicht verwendet. Kein `if`, das immer
-   überspringt: Der Job existiert schlicht nicht.
+1. **Profilreinheit** — Kein Toolchain-Schritt läuft für eine Toolchain, die das
+   Projekt nicht verwendet, und kein Job existiert nur, um dauerhaft
+   übersprungen zu werden. Hergestellt wird das im **generierten Aufrufer**: Er
+   deklariert nur die Jobs, die der erkannte Workspace-Mix braucht, und
+   referenziert toolchain-reine Reusable Workflows. Ein Reusable Workflow kann
+   Jobs nur per `if` abschalten, nicht weglassen — deshalb darf es keinen
+   Sammel-Workflow geben, der beide Toolchains enthält und zur Laufzeit wählt.
+   Gemeint sind Schritte wie `setup-node`, `setup-uv` oder `pnpm install`; dass
+   `actions/checkout` intern auf Node läuft, ist davon unberührt.
 2. **Idempotenz** — Zwei aufeinanderfolgende `apply` ohne Fremdänderung: Der
    zweite erzeugt einen leeren Plan.
 3. **Read-only bleibt read-only** — `plan` und `audit` senden keine
@@ -440,7 +516,9 @@ ein Fehler, keine Abwägung.
    Dass beide denselben Code aufrufen, genügt dafür nicht: Zwischen Anzeige und
    Ausführung kann sich der Istzustand ändern. Deshalb liest `apply` jede
    Ressource unmittelbar vor ihrem Schreibzugriff erneut und bricht ab, wenn sie
-   nicht mehr dem Stand entspricht, auf dem der Plan beruhte.
+   nicht mehr dem Stand entspricht, auf dem der Plan beruhte. Das verkleinert
+   das Fenster, schließt es ohne bedingte Mutation aber nicht — deshalb wird
+   nach dem Schreiben erneut gelesen und gegen das Soll geprüft.
 5. **Kein Teilzustand ohne Bericht** — `apply` ist keine Transaktion. Bricht es
    ab, nennt es angewendet, fehlgeschlagen und offen — und ein erneutes `apply`
    setzt sauber fort.
@@ -453,10 +531,11 @@ ein Fehler, keine Abwägung.
    oder einer Fehlermeldung.
 8. **Reihenfolgesicherheit** — Ein Ruleset wird nie aktiv, bevor die von ihm
    geforderten Checks existieren.
-9. **Autor und Auto-Merge sind dieselbe Identität** — Bei erzwungenen Signaturen
-   kann ein Pull Request auf GitHub nur vom Autor per Squash gemergt werden. Wer
-   den Release-PR erstellt, muss deshalb auch Auto-Merge aktivieren. Ein
-   Umbau, der beides trennt, bricht die Release-Kette.
+9. **Der Release-PR ist mergebar, ohne dass jemand eine Regel lockert** —
+   Signaturpflicht, Squash-only und Auto-Merge müssen zusammen funktionieren,
+   für Pull Requests von Menschen wie von Bots. Wie genau das zusammenspielt,
+   ist nur empirisch feststellbar und in Phase 0 zu belegen; das
+   Referenz-Repository tut es nachweislich für alle drei Autorenarten.
 10. **Reproduzierbarkeit** — Dieselbe rigitup-Version erzeugt aus gleichartigen
     Konfigurationen denselben verwalteten Sollzustand. Ausgenommen sind
     Repository-Identität, vom Owner erzwungene Einstellungen und servergenerierte

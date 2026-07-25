@@ -491,11 +491,17 @@ Blockade.
 
 Werden berichtet, halten `apply` aber nicht auf.
 
-| Anforderung                | Bedingung                | Ort           |
-| -------------------------- | ------------------------ | ------------- |
-| `DOKPLOY_API_KEY`          | `deployment` konfiguriert | `production` |
-| `Dockerfile` vorhanden     | `images` aktiv           | Arbeitsbaum   |
-| `compose.dokploy.yaml`     | `deployment` konfiguriert | Arbeitsbaum  |
+| Anforderung                     | Bedingung                 | Ort          |
+| ------------------------------- | ------------------------- | ------------ |
+| Lokale Commit-Signierung        | immer                     | Arbeitsplatz |
+| `DOKPLOY_API_KEY`               | `deployment` konfiguriert | `production` |
+| `Dockerfile` vorhanden          | `images` aktiv            | Arbeitsbaum  |
+| `compose.dokploy.yaml`          | `deployment` konfiguriert | Arbeitsbaum  |
+
+Die lokale Signierung steht hier, weil das Branch-Ruleset signierte Commits
+verlangt und rigitup einen Schlüssel weder erzeugen noch registrieren darf. Ohne
+sie ließe sich schon der Bootstrap-PR nicht mergen. Geprüft wird, ob `git` eine
+Testsignatur erzeugen kann — nicht bloß, ob eine Konfiguration gesetzt ist.
 
 Im Standardpfad ist das alles. Ohne Deployment und ohne Container bleibt die
 Liste leer — `init` hat dann keinen manuellen Restschritt.
@@ -624,6 +630,8 @@ nicht unterstützt" abgelehnt, statt still etwas Falsches zu tun.
     + scripts/release.sh
     + .github/workflows/ci.yaml
     + .github/workflows/metadata.yaml
+    + .github/release.yaml          Release-Notes-Kategorien
+    + .github/dependabot.yaml       uv- und Actions-Updates
 
   Auf GitHub
     + 10 Labels
@@ -680,9 +688,13 @@ rigitup audit                              # muss grün sein
 - Bevor SHA-Pinning erzwungen oder die Standardberechtigung gesenkt wird, werden
   vorhandene Workflows untersucht; brechende Fälle blockieren genau diese
   Ressource und werden mit Datei und Zeile genannt.
-- Wer den Release-PR erstellt, aktiviert auch Auto-Merge. Bei erzwungenen
-  Signaturen kann ein Pull Request auf GitHub nur vom Autor per Squash gemergt
-  werden; eine Trennung bräche die Release-Kette.
+- Der Release-Pull-Request muss mergebar sein, ohne dass eine Regel gelockert
+  wird. Ein früherer Entwurf behauptete hier, bei erzwungenen Signaturen könne
+  nur der Autor per Squash mergen. Die Zählung im Referenz-Repository widerlegt
+  das: Bei aktiver Signaturpflicht und Squash-only wurden dort 18 Pull Requests
+  von `dependabot[bot]`, 10 von der Automations-App und 44 vom Maintainer
+  gemergt. Die Behauptung ist gestrichen; das Zusammenspiel bleibt ein
+  Phase-0-Beleg, keine abgeleitete Regel.
 
 ## 9. Tests
 
