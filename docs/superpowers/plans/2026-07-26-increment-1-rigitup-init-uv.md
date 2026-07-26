@@ -151,14 +151,14 @@ API github.API; Version string }` — `API` bleibt bis Task 4 `any` und wird
   dort auf das Interface umgestellt. Alle späteren Kommando-Tasks hängen ihre
   Subkommandos an diese Wurzel.
 
-- [ ] **Schritt 1: Modul anlegen**
+- [x] **Schritt 1: Modul anlegen**
 
 ```sh
 go mod init github.com/leonweimann/rigitup
 go get github.com/spf13/cobra@v1.10.2
 ```
 
-- [ ] **Schritt 2: Fehlschlagenden Test schreiben**
+- [x] **Schritt 2: Fehlschlagenden Test schreiben**
 
 `internal/cli/root_test.go`:
 
@@ -189,11 +189,11 @@ func TestRootShowsCommandsAndVersion(t *testing.T) {
 }
 ```
 
-- [ ] **Schritt 3: Test laufen lassen, Fehlschlag bestätigen**
+- [x] **Schritt 3: Test laufen lassen, Fehlschlag bestätigen**
 
 `go test ./internal/cli/` — erwartet: Kompilierfehler, `App`/`New` fehlen.
 
-- [ ] **Schritt 4: Minimale Implementierung**
+- [x] **Schritt 4: Minimale Implementierung**
 
 `internal/cli/root.go`:
 
@@ -257,12 +257,12 @@ func main() {
 }
 ```
 
-- [ ] **Schritt 5: Test laufen lassen, Erfolg bestätigen**
+- [x] **Schritt 5: Test laufen lassen, Erfolg bestätigen**
 
 `go test ./... && go vet ./... && gofmt -l .` — erwartet: grün, keine Ausgabe
 von gofmt.
 
-- [ ] **Schritt 6: Eigene CI**
+- [x] **Schritt 6: Eigene CI**
 
 `.github/workflows/ci.yaml` — bewusst dasselbe Namensmuster wie in den
 Templates (`CI OK`), Actions SHA-gepinnt:
@@ -335,7 +335,7 @@ jobs:
 /dist/
 ```
 
-- [ ] **Schritt 7: Commit**
+- [x] **Schritt 7: Commit**
 
 ```sh
 git add -A
