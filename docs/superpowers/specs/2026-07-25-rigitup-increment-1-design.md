@@ -109,11 +109,21 @@ Job, der selbst `environment:` deklariert. Der Playground macht das bereits so:
 `deploy.yaml` setzt `environment: production` und liest `secrets.DOKPLOY_API_KEY`
 direkt. Der Aufrufer übergibt daher nur den Environment-*Namen* als Input.
 
-Offen und in Phase 0 zu klären: Runbook-Abschnitt 11.3 hält fest, dass der
-Aufrufer trotzdem `secrets: inherit` braucht, sonst sei `DOKPLOY_API_KEY` leer.
-Ob das noch gilt, seit der aufgerufene Job das Environment deklariert, ist zu
-messen. Falls ja, bekommt die Regel eine dokumentierte Ausnahme für genau diesen
-einen Aufruf — nicht für den CI-Aufrufer.
+**In Phase 0 gemessen: Es gilt weiterhin.** Zwei Trockenläufe desselben
+Workflows, die sich in genau einer Zeile unterschieden:
+
+| Aufrufer                | Schritt „Require the API key"               |
+| ----------------------- | ------------------------------------------- |
+| ohne `secrets:`-Block   | **rot** — `DOKPLOY_API_KEY is empty`         |
+| mit `secrets: inherit`  | grün, das Secret erscheint im Log als `***`  |
+
+Dass der aufgerufene Job das Environment mit `environment:` selbst betritt,
+genügt also **nicht**. Ohne Vererbung sieht ein aufgerufener Workflow überhaupt
+keine Secrets des Aufrufers — auch keine, die erst über das Environment
+dazukämen. Der Environment-Weg ersetzt die Vererbung nicht, er ergänzt sie.
+
+Die Regel bekommt damit die vorgesehene Ausnahme: `secrets: inherit` **nur** am
+Deploy-Aufrufer, nicht am CI-Aufrufer.
 
 Begründung: Bei drei Profilen, die sich Metadaten-Workflow, Release-Logik,
 Signierung und Dokploy-Deployment teilen, würde vollständiges Rendering dieselbe
@@ -142,8 +152,29 @@ später fast nichts kostet, gilt schon jetzt:
 `<Aufrufer-Job> / <Job im Reusable Workflow>`, nicht als `CI OK`. Das
 Branch-Ruleset verlangt aber exakt `CI OK`. Lösung: Der Aufrufer definiert einen
 eigenen Abschluss-Job mit stabilem Namen, der die Ergebnisse des Reusable
-Workflows zusammenfasst. Diese Konstruktion muss in Phase 0 verifiziert werden,
-bevor rigitup Rulesets setzt, die auf den Namen zeigen.
+Workflows zusammenfasst.
+
+**In Phase 0 gemessen, Konstruktion bestätigt.** `GET …/check-runs` lieferte am
+Umzug der CI nach `rigitup-workflows`:
+
+| Check-Name              | Herkunft                          |
+| ----------------------- | --------------------------------- |
+| `CI OK`                 | Job im Aufrufer                   |
+| `ci / Python`           | Job im Reusable Workflow          |
+| `Issue and PR metadata` | Sammelcheck-Job im Aufrufer       |
+
+Das Präfix ist der Anzeigename des aufrufenden Jobs; ohne `name:` steht dort
+seine Job-ID. Die Regel gilt für **jeden** Required Status Check, nicht nur für
+`CI OK`: Auch `Issue and PR metadata` braucht seinen Sammelcheck im Aufrufer,
+sonst hieße er `metadata / Classify and assign`. Aufrufer-Templates bestehen
+damit aus zwei Teilen — dem `uses:`-Job und einem Sammelcheck, dessen `name:`
+exakt dem Ruleset-Eintrag entspricht.
+
+**Ebenfalls gemessen:** Verlangt ein Job im Reusable Workflow mehr
+Berechtigungen als der Aufrufer gewährt, schlägt der **gesamte** Lauf mit
+`startup_failure` fehl — kein Job startet, und die Meldung nennt keine
+Berechtigungen. Die geforderten Rechte gehören deshalb zur Schnittstelle eines
+Workflows wie seine Inputs, und rigitup muss sie im Aufrufer mitgenerieren.
 
 ### 3.2 Der Wizard schreibt nur Konfiguration
 
@@ -281,6 +312,35 @@ Bot muss der Beweis aus dem Inhalt kommen — Branch `release/vX.Y.Z`, exakter
 Titel, `deployment`-Label, ausschließlich Manifest- und Lockdateien geändert,
 Versionen konsistent. Die Aussage wird schwächer: „mechanisch korrekt" statt
 „unberührt".
+
+**In Phase 0 gemessen: Der inhaltsbasierte Ansatz trägt.** Belegt an zwei
+aufeinanderfolgenden Läufen auf `main` — ein gewöhnlicher Commit setzt nur
+`is_release=false` und bricht danach ab, der Release-Commit setzt zusätzlich
+`part`, `version`, `tag` und `pr_number`. Was ohne Bot allein trägt: Merge-SHA
+gleich dem klassifizierten Commit, Branchmuster, Titelmuster, Übereinstimmung
+beider Versionen, die Pfad-Allowlist und `pyproject.toml` mit exakt der
+deklarierten Version; das `deployment`-Label wirkt als Vorfilter.
+
+Zwei Randbedingungen, die dabei sichtbar wurden:
+
+- Der Squash-Commit-Titel auf `main` lautet `release(patch): v0.0.2 (#12)` —
+  GitHub hängt die PR-Nummer an, trotz `squash_merge_commit_title=PR_TITLE`.
+  Folgenlos, weil die Prüfung den **PR**-Titel über die API liest; jede
+  künftige Prüfung am Commit-Titel muss den Zusatz einkalkulieren.
+- Die Version darf nicht mit einem Whitespace-Muster aus `pyproject.toml`
+  gelesen werden. Ein Formatter, der Zuweisungen ausrichtet, erzeugt
+  `version         = "0.0.1"` und macht jedes solche Muster wertlos. Tragfähig
+  sind `uv version --short --color never` oder ein Parser, der die Tabelle
+  `[project]` kennt.
+
+**Ebenfalls gemessen: Der lokale Release-Pfad trägt unter Signaturpflicht.** Ein
+mit SSH signierter Commit (`gpg.format=ssh`) kommt durch `required_signatures`;
+`gh pr merge --auto --squash --match-head-commit` führt den Merge selbst aus.
+Der Tag entsteht anschließend unsigniert über die API — das Tag-Ruleset lässt
+das zu, weil es `creation` nicht blockiert. Acht Releases sind so durchgelaufen,
+der letzte mit auf `v0.1.0` gepinnten Aufrufern, jeweils mit unveränderlichem
+Release, `release-manifest.json` und auf `X.Y.Z`, `X.Y`, `X` und `latest`
+promotetem Digest.
 
 Tags werden standardmäßig **nicht signiert**. Der Tag entsteht zwangsläufig in
 CI, weil er auf den Squash-Merge-Commit zeigt, den es beim Öffnen des PRs noch
@@ -433,6 +493,7 @@ getrennt geprüft.
 | `production`-Environment | `setup`   | `/repos/{r}/environments/production` mit Schutzregeln und Variablen |
 | Tag-Ruleset              | `setup`   | `/repos/{r}/rulesets`                             |
 | Immutable Releases       | `setup`   | `/repos/{r}/immutable-releases`                   |
+| Paket-Sichtbarkeit       | `setup`   | `/user/packages/container/{name}` bzw. `/orgs/{o}/packages/container/{name}` |
 | Branch-Ruleset           | `protect` | `/repos/{r}/rulesets`                             |
 
 Alle Endpunkte sind gegen die laufende API verifiziert, nicht aus der
@@ -445,13 +506,40 @@ Dokumentation abgeleitet:
   `true`, erzwingt der Owner die Einstellung, und rigitup meldet „bereits
   durchgesetzt" statt einer Abweichung. Das ist der Mechanismus für die Regel,
   Organisationsrichtlinien nicht zu umgehen.
+- **Immutable Releases nehmen keine Nutzlast.** `PUT … -F enabled=true`
+  quittiert die API mit `422 "enabled" is not a permitted key`. Der Zustand wird
+  über die Methode gesteuert: `PUT` aktiviert, `DELETE` deaktiviert, `GET`
+  liest. Das ist die einzige Ressource in dieser Tabelle, deren Soll-Zustand
+  nicht als Feld ausdrückbar ist — ein generischer Writer erzeugt hier einen
+  422.
+- **Die Rulesets-API ergänzt Felder, die die Nutzlast nicht enthält**, unter
+  anderem ein leeres `required_reviewers: []` in den `pull_request`-Parametern.
+  Der Ist-Soll-Vergleich muss solche Ergänzungen ignorieren, sonst meldet jeder
+  `audit`-Lauf eine Abweichung, die keine ist.
+- **Die Sichtbarkeit des GHCR-Pakets folgt nicht der des Repositories.** Ein
+  privates Repository erzeugt ein privates Paket, das ein Deployment-Ziel ohne
+  eigene Zugangsdaten nicht ziehen kann. Sie ist eine eigene Einstellung und
+  gehört deshalb in die Tabelle. Zu beachten: Das Paket entsteht erst mit dem
+  ersten veröffentlichten Image — vorher gibt es nichts zu setzen.
+- **Merge-Einstellungen driften.** In Phase 0 stand `allow_merge_commit` beim
+  Nachmessen auf `true`, obwohl der `PATCH` `false` gesetzt hatte; ein
+  Wiederholen desselben Aufrufs korrigierte es sofort. `audit` muss diese Werte
+  lesen und melden, nicht blind schreiben.
 
 Die Label-Menge stammt aus Runbook-Abschnitt 4.1: `feature`, `performance`,
 `fix`, `revert`, `documentation`, `tooling`, `maintenance`, `dependencies`,
 `ignore-for-release`, `deployment`. Das Runbook nennt im Fließtext neun, die
-Tabelle listet zehn — diese Unstimmigkeit ist in Phase 0 aufzulösen, damit
-`.github/release.yaml`, der Metadaten-Workflow und rigitup dieselbe Menge
-kennen.
+Tabelle listet zehn.
+
+**In Phase 0 aufgelöst: Es sind zehn.** `.github/release.yaml` schließt
+`ignore-for-release` und `deployment` aus den Notes aus und ordnet die
+verbleibenden acht in Kategorien ein; die Prüfung „genau eine
+Release-Notes-Kategorie" im Metadaten-Workflow akzeptiert dieselben zehn. Die
+Fließtext-Angabe im Runbook ist der Fehler.
+
+Von diesen zehn sind zwei Vertragsbestandteil und dürfen nicht fehlen:
+`deployment`, weil `scripts/release.sh` daran erkennt, ob bereits ein Release
+offen ist, und `dependencies`, weil Dependabot es an beide Ökosysteme vergibt.
 
 ### 5.2 Preconditions
 
@@ -465,9 +553,19 @@ Blockieren `apply`, weil ohne sie nichts Sinnvolles geschehen kann.
 | Fremde Workflows sind SHA-gepinnt   | Actions-Permissions | Datei, Zeile und das ungepinnte `uses:`                |
 | Fremde Workflows setzen `permissions:` | Actions-Permissions | betroffene Dateien (Warnung, blockiert nicht)       |
 | Check-Namen registriert             | Branch-Ruleset      | Hinweis, zuerst den Bootstrap-PR grün werden zu lassen |
+| Vorlagen-Repository unter genau diesem Namen erreichbar | Workflow-Dateien | alter und neuer Name, betroffene `uses:`-Zeilen |
 
 Preconditions blockieren nicht pauschal, sondern **die Ressource, an der sie
 hängen**. Alles Übrige wird trotzdem angewendet.
+
+**Die letzte Precondition stammt aus einer Phase-0-Panne.** Wird das
+Vorlagen-Repository umbenannt, folgt Git der Weiterleitung — `uses:` aber
+nicht. Push und Pull funktionieren also weiter, während jede eingerichtete
+Pipeline still ausfällt: Der Lauf trägt den Dateipfad als Namen statt des
+`name:`-Feldes, hat keine Jobs, und weder API noch `gh` nennen einen Grund. Die
+Meldung ist dieselbe wie bei einem Syntaxfehler. Ein `HEAD` auf
+`/repos/{owner}/{repo}` genügt nicht, weil er der Weiterleitung folgt; zu
+prüfen ist, ob der zurückgegebene `full_name` dem referenzierten entspricht.
 
 **SHA-Pinning ist der gefährlichste Fall.** rigitup setzt
 `sha_pinning_required` repositoryweit, arbeitet aber mit vorhandenen
@@ -682,9 +780,10 @@ rigitup audit                              # muss grün sein
 - Eine Einstellung mit `enforced_by_owner: true` gilt als erfüllt, nicht als
   Abweichung — rigitup versucht nicht, sie zu überschreiben.
 - Secrets werden benannt an Reusable Workflows weitergegeben, nie über
-  `secrets: inherit`. Einzige mögliche Ausnahme ist der Deploy-Aufrufer, falls
-  Phase 0 zeigt, dass das Environment-Secret anders nicht ankommt; sie wäre dann
-  auf diesen einen Aufruf begrenzt und dokumentiert.
+  `secrets: inherit`. **Einzige Ausnahme, in Phase 0 gemessen und bestätigt:**
+  der Deploy-Aufrufer. Ohne `secrets: inherit` bleibt `DOKPLOY_API_KEY` leer,
+  obwohl der aufgerufene Job das Environment selbst betritt. Die Ausnahme gilt
+  für genau diesen einen Aufruf, nicht für den CI-Aufrufer.
 - Bevor SHA-Pinning erzwungen oder die Standardberechtigung gesenkt wird, werden
   vorhandene Workflows untersucht; brechende Fälle blockieren genau diese
   Ressource und werden mit Datei und Zeile genannt.
