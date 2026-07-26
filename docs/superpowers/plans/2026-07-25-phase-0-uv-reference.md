@@ -38,59 +38,61 @@ Cosign, Dokploy. Kein Go — Phase 0 erzeugt keine rigitup-Funktionalität.
 
 **`leonweimann/rigitup-e2e-uv`** (Wegwerf, wird später E2E-Canary-Ziel)
 
-| Datei | Verantwortung |
-|---|---|
-| `pyproject.toml`, `uv.lock` | Paket, Version, Ruff/Mypy/Pytest-Konfiguration |
-| `src/app/__init__.py`, `src/app/main.py` | FastAPI mit `/health` |
-| `tests/test_health.py` | ein Test |
-| `Dockerfile`, `.dockerignore` | Container |
-| `compose.dokploy.yaml` | Produktions-Compose für Dokploy |
-| `.github/workflows/ci.yaml` | Aufrufer: CI, Release, Deploy |
-| `.github/workflows/metadata.yaml` | Aufrufer: PR-Metadaten |
-| `.github/release.yaml` | Release-Notes-Kategorien |
-| `.github/dependabot.yaml` | uv- und Actions-Updates |
-| `scripts/release.sh` | lokale Release-Zustandsmaschine |
-| `justfile` | `just release <part>` |
+| Datei                                    | Verantwortung                                  |
+| ---------------------------------------- | ---------------------------------------------- |
+| `pyproject.toml`, `uv.lock`              | Paket, Version, Ruff/Mypy/Pytest-Konfiguration |
+| `src/app/__init__.py`, `src/app/main.py` | FastAPI mit `/health`                          |
+| `tests/test_health.py`                   | ein Test                                       |
+| `Dockerfile`, `.dockerignore`            | Container                                      |
+| `compose.dokploy.yaml`                   | Produktions-Compose für Dokploy                |
+| `.github/workflows/ci.yaml`              | Aufrufer: CI, Release, Deploy                  |
+| `.github/workflows/metadata.yaml`        | Aufrufer: PR-Metadaten                         |
+| `.github/release.yaml`                   | Release-Notes-Kategorien                       |
+| `.github/dependabot.yaml`                | uv- und Actions-Updates                        |
+| `scripts/release.sh`                     | lokale Release-Zustandsmaschine                |
+| `justfile`                               | `just release <part>`                          |
 
 **`leonweimann/rigitup-workflows`** (öffentlich)
 
-| Datei | Verantwortung |
-|---|---|
-| `.github/workflows/uv-ci.yaml` | `workflow_call`: Lint, Typen, Tests, Container |
-| `.github/workflows/metadata.yaml` | `workflow_call`: PR-Titel, Labels |
-| `.github/workflows/release.yaml` | `workflow_call`: Digests, Tag, Release |
-| `.github/workflows/deploy-dokploy.yaml` | `workflow_call`: Deployment mit Health-Gate |
-| `.github/actions/setup-python-uv/action.yaml` | uv installieren, `uv sync --frozen` |
-| `scripts/ci/smoke-test-container.sh` | Container starten, `/health` prüfen |
-| `scripts/release/classify-release.sh` | Release-Commit inhaltsbasiert erkennen |
-| `scripts/release/check-manifests.sh` | Versionskonsistenz |
-| `scripts/release/resolve-version.sh` | Tag → Version, Aliasse, Namespace |
-| `scripts/release/collect-image-digests.sh` | Release-Manifest bauen |
-| `scripts/release/promote-images.sh` | Digest auf Versionstags heben |
-| `scripts/release/release-notes.sh` | Notes erzeugen |
-| `scripts/deploy/dokploy/deploy.sh` | Dokploy-Rendering, Polling, Rollback |
-| `.github/workflows/self-check.yaml` | actionlint, shellcheck, zizmor auf sich selbst |
+| Datei                                         | Verantwortung                                  |
+| --------------------------------------------- | ---------------------------------------------- |
+| `.github/workflows/uv-ci.yaml`                | `workflow_call`: Lint, Typen, Tests, Container |
+| `.github/workflows/metadata.yaml`             | `workflow_call`: PR-Titel, Labels              |
+| `.github/workflows/release.yaml`              | `workflow_call`: Digests, Tag, Release         |
+| `.github/workflows/deploy-dokploy.yaml`       | `workflow_call`: Deployment mit Health-Gate    |
+| `.github/actions/setup-python-uv/action.yaml` | uv installieren, `uv sync --frozen`            |
+| `scripts/ci/smoke-test-container.sh`          | Container starten, `/health` prüfen            |
+| `scripts/release/classify-release.sh`         | Release-Commit inhaltsbasiert erkennen         |
+| `scripts/release/check-manifests.sh`          | Versionskonsistenz                             |
+| `scripts/release/resolve-version.sh`          | Tag → Version, Aliasse, Namespace              |
+| `scripts/release/collect-image-digests.sh`    | Release-Manifest bauen                         |
+| `scripts/release/promote-images.sh`           | Digest auf Versionstags heben                  |
+| `scripts/release/release-notes.sh`            | Notes erzeugen                                 |
+| `scripts/deploy/dokploy/deploy.sh`            | Dokploy-Rendering, Polling, Rollback           |
+| `.github/workflows/self-check.yaml`           | actionlint, shellcheck, zizmor auf sich selbst |
 
 ---
 
 ## Task 1: Wegwerf-Repository mit minimaler uv-Anwendung
 
 **Files:**
+
 - Create: `pyproject.toml`, `src/app/__init__.py`, `src/app/main.py`,
   `tests/test_health.py`, `Dockerfile`, `.dockerignore`, `.python-version`
 
 **Interfaces:**
+
 - Produces: Paketname `app`, Version `0.0.1`, Health-Endpunkt `/health` auf Port
   `8000`, Docker-Image-Kontext = Repository-Wurzel.
 
-- [ ] **Schritt 1: Repository anlegen**
+- [x] **Schritt 1: Repository anlegen**
 
 ```sh
 gh repo create leonweimann/rigitup-e2e-uv --private --clone
 cd rigitup-e2e-uv
 ```
 
-- [ ] **Schritt 2: Paket anlegen**
+- [x] **Schritt 2: Paket anlegen**
 
 `pyproject.toml`:
 
@@ -129,7 +131,7 @@ testpaths = ["tests"]
 3.14
 ```
 
-- [ ] **Schritt 3: Den fehlschlagenden Test schreiben**
+- [x] **Schritt 3: Den fehlschlagenden Test schreiben**
 
 `tests/test_health.py`:
 
@@ -145,7 +147,7 @@ def test_health_reports_ok_and_version() -> None:
     assert response.json() == {"status": "ok", "version": "0.0.1"}
 ```
 
-- [ ] **Schritt 4: Test laufen lassen, Fehlschlag bestätigen**
+- [x] **Schritt 4: Test laufen lassen, Fehlschlag bestätigen**
 
 ```sh
 uv sync
@@ -154,11 +156,12 @@ uv run pytest
 
 Erwartet: FAIL mit `ModuleNotFoundError: No module named 'app'`.
 
-- [ ] **Schritt 5: Minimale Implementierung**
+- [x] **Schritt 5: Minimale Implementierung**
 
 `src/app/__init__.py`:
 
 ```python
+
 ```
 
 `src/app/main.py`:
@@ -176,7 +179,7 @@ def health() -> dict[str, str]:
     return {"status": "ok", "version": version("app")}
 ```
 
-- [ ] **Schritt 6: Test laufen lassen, Erfolg bestätigen**
+- [x] **Schritt 6: Test laufen lassen, Erfolg bestätigen**
 
 ```sh
 uv run pytest && uv run ruff check . && uv run ruff format --check . && uv run mypy
@@ -184,7 +187,7 @@ uv run pytest && uv run ruff check . && uv run ruff format --check . && uv run m
 
 Erwartet: alles grün.
 
-- [ ] **Schritt 7: Dockerfile**
+- [x] **Schritt 7: Dockerfile**
 
 `Dockerfile`:
 
@@ -215,7 +218,7 @@ CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
 __pycache__
 ```
 
-- [ ] **Schritt 8: Container lokal prüfen**
+- [x] **Schritt 8: Container lokal prüfen**
 
 ```sh
 docker build -t local/app:test .
@@ -226,7 +229,7 @@ docker stop app-test
 
 Erwartet: `{"status":"ok","version":"0.0.1"}`.
 
-- [ ] **Schritt 9: Commit**
+- [x] **Schritt 9: Commit**
 
 ```sh
 git add -A
@@ -239,11 +242,13 @@ git push -u origin main
 ## Task 2: Stufe A — CI inline, ohne Reusable Workflows
 
 **Files:**
+
 - Create: `.github/actions/setup-python-uv/action.yaml`,
   `.github/workflows/ci.yaml`, `.github/workflows/metadata.yaml`,
   `.github/release.yaml`, `.github/dependabot.yaml`
 
 **Interfaces:**
+
 - Produces: die Check-Namen `CI OK` und `Issue and PR metadata`. Beide sind ab
   hier Vertragsbestandteil und dürfen sich in keiner späteren Task ändern.
 
@@ -252,7 +257,7 @@ Ableitung aus dem Playground: `ci.yaml` verliert die Jobs `automation`,
 Single-Package-Repository filtert sie nichts Sinnvolles) und die
 `app`-Matrix. Der `python`-Job verliert `working-directory: apps/api`.
 
-- [ ] **Schritt 1: Setup-Action übernehmen und anpassen**
+- [x] **Schritt 1: Setup-Action übernehmen und anpassen**
 
 `.github/actions/setup-python-uv/action.yaml` — gegenüber der Vorlage entfällt
 der `working-directory`-Input, weil das Paket in der Wurzel liegt:
@@ -282,7 +287,7 @@ runs:
       run: uv sync --frozen
 ```
 
-- [ ] **Schritt 2: CI-Workflow**
+- [x] **Schritt 2: CI-Workflow**
 
 `.github/workflows/ci.yaml`:
 
@@ -348,7 +353,7 @@ jobs:
           done
 ```
 
-- [ ] **Schritt 3: Metadaten-Workflow übernehmen**
+- [x] **Schritt 3: Metadaten-Workflow übernehmen**
 
 `.github/workflows/metadata.yaml` aus dem Playground kopieren. **Eine
 Änderung:** Die Release-PR-Erkennung darf nicht mehr über `BOT_LOGIN` laufen.
@@ -367,7 +372,7 @@ if [ "$IS_PR" = true ] && [[ "$HEAD_REF" == release/v* ]] && [[ "$PR_TITLE" =~ ^
 und entferne die `BOT_LOGIN`-Zeile aus dem `env:`-Block. Der Job-Name muss
 exakt `Issue and PR metadata` bleiben.
 
-- [ ] **Schritt 4: Labels und Release-Notes-Kategorien**
+- [x] **Schritt 4: Labels und Release-Notes-Kategorien**
 
 `.github/release.yaml` aus dem Playground unverändert übernehmen. Labels
 anlegen:
@@ -376,7 +381,7 @@ anlegen:
 gh label clone leonweimann/github-actions-playground --force
 ```
 
-- [ ] **Schritt 5: Dependabot**
+- [x] **Schritt 5: Dependabot**
 
 `.github/dependabot.yaml`:
 
@@ -395,7 +400,7 @@ updates:
     labels: [dependencies]
 ```
 
-- [ ] **Schritt 6: Lokal prüfen**
+- [x] **Schritt 6: Lokal prüfen**
 
 ```sh
 actionlint .github/workflows/*.yaml
@@ -404,7 +409,7 @@ uvx zizmor --min-severity high .github/workflows
 
 Erwartet: keine Befunde.
 
-- [ ] **Schritt 7: Pull Request öffnen und grün bekommen**
+- [x] **Schritt 7: Pull Request öffnen und grün bekommen**
 
 ```sh
 git switch -c ci/add-pipeline
@@ -414,7 +419,7 @@ gh pr create --title "ci: add lint, type check and test pipeline" \
   --body "Erste Stufe der Pipeline: Ruff, Formatprüfung, Mypy, Pytest und der Sammelcheck."
 ```
 
-- [ ] **Schritt 8: Check-Namen verifizieren**
+- [x] **Schritt 8: Check-Namen verifizieren**
 
 ```sh
 gh pr checks --watch
@@ -425,7 +430,7 @@ gh api "repos/leonweimann/rigitup-e2e-uv/commits/$(git rev-parse HEAD)/check-run
 Erwartet, exakt: `CI OK` und `Issue and PR metadata`. Jede Abweichung hier ist
 ein Blocker für Task 3 — nicht weitergehen.
 
-- [ ] **Schritt 9: Mergen**
+- [x] **Schritt 9: Mergen**
 
 ```sh
 gh pr merge --squash --delete-branch
@@ -438,10 +443,11 @@ gh pr merge --squash --delete-branch
 **Files:** keine — reine GitHub-Konfiguration.
 
 **Interfaces:**
+
 - Produces: die Liste der Handgriffe, die rigitups Ressourcen in Increment 1
   abdecken müssen. Jeden Aufruf mitschreiben.
 
-- [ ] **Schritt 1: Merge-Verhalten**
+- [x] **Schritt 1: Merge-Verhalten**
 
 ```sh
 gh api -X PATCH repos/leonweimann/rigitup-e2e-uv \
@@ -451,7 +457,7 @@ gh api -X PATCH repos/leonweimann/rigitup-e2e-uv \
   -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=BLANK
 ```
 
-- [ ] **Schritt 2: Actions-Berechtigungen**
+- [x] **Schritt 2: Actions-Berechtigungen**
 
 ```sh
 gh api -X PUT repos/leonweimann/rigitup-e2e-uv/actions/permissions/workflow \
@@ -460,11 +466,15 @@ gh api -X PUT repos/leonweimann/rigitup-e2e-uv/actions/permissions \
   -F enabled=true -f allowed_actions=all -F sha_pinning_required=true
 ```
 
-- [ ] **Schritt 3: Tag-Ruleset und Immutable Releases**
+- [x] **Schritt 3: Tag-Ruleset und Immutable Releases**
 
 ```sh
-gh api -X PUT repos/leonweimann/rigitup-e2e-uv/immutable-releases -F enabled=true
+gh api -X PUT repos/leonweimann/rigitup-e2e-uv/immutable-releases
 ```
+
+Ohne Body: `-F enabled=true` quittiert die API mit
+`422 "enabled" is not a permitted key`. Der Zustand wird über die Methode
+gesteuert — `PUT` aktiviert, `DELETE` deaktiviert.
 
 Tag-Ruleset:
 
@@ -488,7 +498,7 @@ JSON
 `creation` fehlt bewusst — Tags müssen erzeugt werden dürfen, nur Ändern,
 Löschen und Force-Push sind blockiert.
 
-- [ ] **Schritt 4: Branch-Ruleset**
+- [x] **Schritt 4: Branch-Ruleset**
 
 ```sh
 gh api -X POST repos/leonweimann/rigitup-e2e-uv/rulesets --input - <<'JSON'
@@ -538,7 +548,7 @@ bleibt.
 `required_approving_review_count: 0` gilt nur, solange du der einzige Betreuer
 bist. GitHub zählt eine Selbstfreigabe nicht.
 
-- [ ] **Schritt 5: Wirkung verifizieren**
+- [x] **Schritt 5: Wirkung verifizieren**
 
 ```sh
 git switch main && git pull
@@ -552,7 +562,7 @@ Erwartet: Ablehnung durch das Ruleset. Danach:
 git reset --hard origin/main
 ```
 
-- [ ] **Schritt 6: Konfigurationsnotiz anlegen**
+- [x] **Schritt 6: Konfigurationsnotiz anlegen**
 
 `docs/manual-setup.md` im Wegwerf-Repository: jeden Aufruf aus den Schritten 1
 bis 4 mit Endpunkt und Nutzlast festhalten. Diese Datei ist die Abnahmeliste
@@ -568,6 +578,7 @@ git commit -m "docs: record manual repository configuration"
 ## Task 4: Umzug nach `rigitup-workflows` — Beweis 1
 
 **Files:**
+
 - Create (neues Repo): `.github/workflows/uv-ci.yaml`,
   `.github/workflows/metadata.yaml`, `.github/actions/setup-python-uv/action.yaml`,
   `.github/workflows/self-check.yaml`
@@ -575,6 +586,7 @@ git commit -m "docs: record manual repository configuration"
   `.github/workflows/metadata.yaml` werden zu Aufrufern
 
 **Interfaces:**
+
 - Consumes: die Check-Namen aus Task 2.
 - Produces: `uv-ci.yaml` mit Inputs `app` (string), `port` (number),
   `python-version` (string, optional). Der Aufrufer-Job heißt `ci`; der
@@ -583,13 +595,13 @@ git commit -m "docs: record manual repository configuration"
 Der Sammelcheck bleibt bewusst im Aufrufer. Läge er im Reusable Workflow, hieße
 der Check `ci / CI OK` — und das Branch-Ruleset zeigt auf `CI OK`.
 
-- [ ] **Schritt 1: Workflow-Repository anlegen**
+- [x] **Schritt 1: Workflow-Repository anlegen**
 
 ```sh
 gh repo create leonweimann/rigitup-workflows --public --clone
 ```
 
-- [ ] **Schritt 2: `uv-ci.yaml` als `workflow_call`**
+- [x] **Schritt 2: `uv-ci.yaml` als `workflow_call`**
 
 ```yaml
 name: uv CI
@@ -642,7 +654,7 @@ Die Composite Action wird als `owner/repo/path@ref` referenziert, nicht als
 `./.github/actions/...` — im Reusable Workflow zeigt ein relativer Pfad auf das
 **aufrufende** Repository.
 
-- [ ] **Schritt 3: Aufrufer im Wegwerf-Repository**
+- [x] **Schritt 3: Aufrufer im Wegwerf-Repository**
 
 `.github/workflows/ci.yaml` ersetzen:
 
@@ -694,7 +706,7 @@ jobs:
 
 `<SHA>` ist der volle Commit-SHA des Workflow-Repositories nach Schritt 2.
 
-- [ ] **Schritt 4: Beweis 1 messen**
+- [x] **Schritt 4: Beweis 1 messen**
 
 Pull Request öffnen, dann:
 
@@ -707,12 +719,12 @@ Erwartet: `CI OK` unverändert vorhanden, dazu `ci / Python`. Erscheint `CI OK`
 mit Präfix, ist die Konstruktion falsch — dann muss der Sammelcheck im
 Aufrufer bleiben und der Reusable Workflow darf keinen gleichnamigen Job haben.
 
-- [ ] **Schritt 5: Ergebnis festhalten**
+- [x] **Schritt 5: Ergebnis festhalten**
 
 Das Messergebnis in `docs/manual-setup.md` notieren. Es entscheidet über den
 Zuschnitt der Aufrufer-Templates in rigitup Increment 1.
 
-- [ ] **Schritt 6: Selbstprüfung im Workflow-Repository**
+- [x] **Schritt 6: Selbstprüfung im Workflow-Repository**
 
 `.github/workflows/self-check.yaml`, auf `push` und `pull_request`:
 
@@ -761,7 +773,7 @@ weitere Schritte dazu: die Mock-Tests der Vorlage
 prüfen die Fehlerpfade von Release und Deployment ohne echte Credentials und
 sind der einzige automatisierte Test dieser Logik.
 
-- [ ] **Schritt 7: Commit und Merge**
+- [x] **Schritt 7: Commit und Merge**
 
 ```sh
 git commit -am "ci: call reusable workflows instead of inline jobs"
@@ -775,17 +787,19 @@ gh pr checks --watch && gh pr merge --squash --delete-branch
 ## Task 5: Stufe B — Container-Build und Smoke-Test
 
 **Files:**
+
 - Create: `scripts/ci/smoke-test-container.sh` (Workflow-Repo)
 - Modify: `.github/workflows/uv-ci.yaml` (Workflow-Repo)
 
 **Interfaces:**
+
 - Consumes: `inputs.app`, `inputs.port` aus Task 4.
 - Produces: Job `Docker check` innerhalb `uv-ci.yaml`.
 
 Ableitung: `smoke-test-container.sh` verliert die App-Fallunterscheidung; Port
 und Health-Pfad kommen als Argumente statt aus einer Tabelle.
 
-- [ ] **Schritt 1: Smoke-Test-Skript**
+- [x] **Schritt 1: Smoke-Test-Skript**
 
 `scripts/ci/smoke-test-container.sh`:
 
@@ -818,62 +832,62 @@ docker logs "$container" || true
 exit 1
 ```
 
-- [ ] **Schritt 2: Ausführbar machen und lokal prüfen**
+- [x] **Schritt 2: Ausführbar machen und lokal prüfen**
 
 ```sh
 chmod +x scripts/ci/smoke-test-container.sh
 shellcheck scripts/ci/smoke-test-container.sh
 ```
 
-- [ ] **Schritt 3: Docker-Job in `uv-ci.yaml` ergänzen**
+- [x] **Schritt 3: Docker-Job in `uv-ci.yaml` ergänzen**
 
 ```yaml
-  docker-check:
-    name: Docker check
-    if: github.event_name != 'push'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      DOCKER_BUILD_RECORD_UPLOAD: false
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+docker-check:
+  name: Docker check
+  if: github.event_name != 'push'
+  runs-on: ubuntu-latest
+  timeout-minutes: 15
+  env:
+    DOCKER_BUILD_RECORD_UPLOAD: false
+  steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
 
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: leonweimann/rigitup-workflows
-          ref: ${{ github.workflow_sha }}
-          path: .rigitup
-          persist-credentials: false
+    - uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # v4.2.0
 
-      - uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # v4.2.0
+    - name: Build ${{ inputs.app }}
+      uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
+      with:
+        context: .
+        platforms: linux/amd64
+        push: false
+        load: true
+        tags: local/${{ inputs.app }}:${{ github.sha }}
+        cache-from: type=gha,scope=${{ inputs.app }}
 
-      - name: Build ${{ inputs.app }}
-        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
-        with:
-          context: .
-          platforms: linux/amd64
-          push: false
-          load: true
-          tags: local/${{ inputs.app }}:${{ github.sha }}
-          cache-from: type=gha,scope=${{ inputs.app }}
-
-      - name: Smoke test
-        run: |
-          .rigitup/scripts/ci/smoke-test-container.sh \
-            "local/${{ inputs.app }}:${{ github.sha }}" "${{ inputs.port }}"
+    - uses: leonweimann/rigitup-workflows/.github/actions/smoke-test-container@<SHA> # main
+      with:
+        image: local/${{ inputs.app }}:${{ github.sha }}
+        port: ${{ inputs.port }}
 ```
 
-Der zweite Checkout holt die Skripte des Workflow-Repositories; der erste holt
-das aufrufende Repository. Ohne den zweiten liegen die Skripte nicht vor.
+Das Skript kommt als Composite Action, nicht über einen zweiten Checkout.
+**Gemessen:** `ref: ${{ github.workflow_sha }}` scheitert mit
+`upload-pack: not our ref …` — der Wert bezeichnet den Lauf des *Aufrufers*,
+nicht die Revision des aufgerufenen Workflows. Innerhalb eines Reusable
+Workflows gibt es keinen Kontextwert, der auf sein eigenes Repository zeigt.
+Eine Action trägt Repository und Ref dagegen in ihrer `uses:`-Referenz und
+erreicht ihre Nachbardateien über `$GITHUB_ACTION_PATH`.
 
-- [ ] **Schritt 4: `ci-ok` im Aufrufer unverändert lassen**
+Das gilt ab hier für jedes Skript aus Task 8 und 9 gleichermaßen.
+
+- [x] **Schritt 4: `ci-ok` im Aufrufer unverändert lassen**
 
 Der Sammelcheck bezieht sich auf den Aufrufer-Job `ci`; neue Jobs innerhalb des
 Reusable Workflows werden dadurch automatisch mit erfasst. Nichts zu ändern.
 
-- [ ] **Schritt 5: Verifizieren**
+- [x] **Schritt 5: Verifizieren**
 
 Workflow-Repo taggen, `<SHA>` im Aufrufer aktualisieren, Pull Request öffnen.
 
@@ -885,7 +899,7 @@ gh api "repos/leonweimann/rigitup-e2e-uv/commits/$(git rev-parse HEAD)/check-run
 
 Erwartet: `ci / Docker check success`. Kein Image in GHCR.
 
-- [ ] **Schritt 6: Commit und Merge**
+- [x] **Schritt 6: Commit und Merge**
 
 ```sh
 git commit -am "ci: build and smoke test the container on pull requests"
@@ -897,9 +911,11 @@ gh pr merge --squash --delete-branch
 ## Task 6: `scripts/release.sh` als lokale Zustandsmaschine
 
 **Files:**
+
 - Create (Wegwerf-Repo): `scripts/release.sh`, `justfile`
 
 **Interfaces:**
+
 - Produces: Branch `release/vX.Y.Z`, Commit-Titel `release(<part>): vX.Y.Z`,
   Pull Request mit Label `deployment` und aktivem Auto-Merge. Task 7 verlässt
   sich auf genau diese drei Formen.
@@ -908,7 +924,7 @@ Ableitung: ersetzt `version-bump.yaml`, `preflight.sh`, `bump-versions.sh` und
 `create-release-commit.sh`. Der Commit entsteht lokal und signiert, nicht über
 `createCommitOnBranch`.
 
-- [ ] **Schritt 1: Skript schreiben**
+- [x] **Schritt 1: Skript schreiben**
 
 `scripts/release.sh`:
 
@@ -1000,7 +1016,7 @@ git switch main
 echo "opened release pull request #$pr for v$next"
 ```
 
-- [ ] **Schritt 2: `justfile`**
+- [x] **Schritt 2: `justfile`**
 
 ```make
 # generated by rigitup — Änderungen gehören in rigitup.yaml
@@ -1012,7 +1028,7 @@ audit:
     rigitup audit
 ```
 
-- [ ] **Schritt 3: Prüfen und ausführbar machen**
+- [x] **Schritt 3: Prüfen und ausführbar machen**
 
 ```sh
 chmod +x scripts/release.sh
@@ -1021,7 +1037,7 @@ shellcheck scripts/release.sh
 
 Erwartet: keine Befunde.
 
-- [ ] **Schritt 4: Vorprüfungen testen**
+- [x] **Schritt 4: Vorprüfungen testen**
 
 ```sh
 touch dirty.txt
@@ -1035,7 +1051,7 @@ git switch main && git branch -D scratch
 scripts/release.sh nonsense # erwartet: usage-Meldung
 ```
 
-- [ ] **Schritt 5: Wiederanlauf testen**
+- [x] **Schritt 5: Wiederanlauf testen**
 
 `just release patch` ausführen und nach dem Push mit Strg-C abbrechen. Dann
 erneut ausführen. Erwartet: `resuming on existing release/vX.Y.Z`, kein zweiter
@@ -1048,7 +1064,7 @@ gh pr close <nummer> --delete-branch
 git switch main && git branch -D release/vX.Y.Z
 ```
 
-- [ ] **Schritt 6: Commit**
+- [x] **Schritt 6: Commit**
 
 ```sh
 git switch -c feat/local-release-script
@@ -1064,17 +1080,19 @@ gh pr merge --squash --delete-branch
 ## Task 7: Release-Klassifizierung ohne Bot — Beweis 2
 
 **Files:**
+
 - Create (Workflow-Repo): `scripts/release/classify-release.sh`,
   `scripts/release/check-manifests.sh`
 
 **Interfaces:**
+
 - Consumes: die Formen aus Task 6.
 - Produces: Outputs `is_release`, `part`, `version`, `tag`, `pr_number`.
 
 Ableitung: `classify-release.sh` verliert die `BOT_LOGIN`-Prüfung; die
 Dateiliste schrumpft auf `pyproject.toml` und `uv.lock`.
 
-- [ ] **Schritt 1: `check-manifests.sh` ableiten**
+- [x] **Schritt 1: `check-manifests.sh` ableiten**
 
 ```bash
 #!/usr/bin/env bash
@@ -1093,7 +1111,7 @@ if [ "$have" != "$core" ]; then
 fi
 ```
 
-- [ ] **Schritt 2: `classify-release.sh` ableiten**
+- [x] **Schritt 2: `classify-release.sh` ableiten**
 
 Aus der Vorlage übernehmen und drei Stellen ändern:
 
@@ -1115,13 +1133,13 @@ done <<< "$files"
 Der Rest — Merge-SHA, Branch-Muster, Titel-Muster, Versionsabgleich, Tag- und
 Release-Kollision — bleibt unverändert. Diese Prüfungen tragen jetzt allein.
 
-- [ ] **Schritt 3: Klassifizierung in `uv-ci.yaml` verdrahten**
+- [x] **Schritt 3: Klassifizierung in `uv-ci.yaml` verdrahten**
 
 Job `classify` ergänzen, der nur bei `github.event_name == 'push' &&
 github.ref == 'refs/heads/main'` läuft, `GH_TOKEN: ${{ github.token }}` setzt
 und die Outputs weiterreicht.
 
-- [ ] **Schritt 4: Beweis 2 messen**
+- [x] **Schritt 4: Beweis 2 messen**
 
 ```sh
 just release patch
@@ -1141,7 +1159,7 @@ das ist ein Ergebnis, kein Fehler. Dann in `docs/manual-setup.md` festhalten,
 welche Prüfung nicht trug, und im Spec entscheiden, ob der App-Pfad doch
 Standard werden muss.
 
-- [ ] **Schritt 5: Commit**
+- [x] **Schritt 5: Commit**
 
 ```sh
 git commit -am "feat: classify release commits by content instead of author"
@@ -1152,6 +1170,7 @@ git commit -am "feat: classify release commits by content instead of author"
 ## Task 8: Images, Tag und Immutable Release
 
 **Files:**
+
 - Create (Workflow-Repo): `.github/workflows/release.yaml`,
   `scripts/release/resolve-version.sh`, `scripts/release/collect-image-digests.sh`,
   `scripts/release/promote-images.sh`, `scripts/release/release-notes.sh`
@@ -1159,6 +1178,7 @@ git commit -am "feat: classify release commits by content instead of author"
   Aufrufer im Wegwerf-Repo (Job `release`)
 
 **Interfaces:**
+
 - Consumes: `is_release`, `version`, `tag` aus Task 7.
 - Produces: `release-manifest.json` mit `version`, `tag`, `commit` und
   `images.<app>.digest`. Task 9 liest genau diese Struktur.
@@ -1168,18 +1188,18 @@ Ableitung: `resolve-version.sh` unverändert. `collect-image-digests.sh` und
 signiert** — `create-signed-tag.sh` entfällt ersatzlos und wird durch einen
 `gh api`-Aufruf mit `GITHUB_TOKEN` ersetzt.
 
-- [ ] **Schritt 1: `docker-publish` in `uv-ci.yaml`**
+- [x] **Schritt 1: `docker-publish` in `uv-ci.yaml`**
 
 Aus der Vorlage übernehmen, Matrix entfernen, `file:` entfällt (Dockerfile in
 der Wurzel), Tag `ghcr.io/<namespace>/${{ inputs.app }}:sha-${{ github.sha }}`.
 Berechtigungen `contents: read`, `packages: write`. Danach Digest verifizieren
 und mit `smoke-test-container.sh` gegen den veröffentlichten Digest testen.
 
-- [ ] **Schritt 2: `resolve-version.sh` übernehmen**
+- [x] **Schritt 2: `resolve-version.sh` übernehmen**
 
 Unverändert aus der Vorlage.
 
-- [ ] **Schritt 3: `collect-image-digests.sh` ableiten**
+- [x] **Schritt 3: `collect-image-digests.sh` ableiten**
 
 Erzeugt `release-manifest.json` mit genau einem Eintrag unter `images`:
 
@@ -1192,37 +1212,37 @@ Erzeugt `release-manifest.json` mit genau einem Eintrag unter `images`:
 }
 ```
 
-- [ ] **Schritt 4: `promote-images.sh` ableiten**
+- [x] **Schritt 4: `promote-images.sh` ableiten**
 
 Hebt den Digest auf `X.Y.Z` und bei stabilen Releases zusätzlich auf `X.Y`,
 `X` und `latest`. Schleife über Apps entfällt.
 
-- [ ] **Schritt 5: Unsignierten Tag erzeugen**
+- [x] **Schritt 5: Unsignierten Tag erzeugen**
 
 ```yaml
-      - name: Create the tag
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag }}
-          SHA: ${{ inputs.sha }}
-        run: |
-          set -euo pipefail
-          if existing=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha 2>/dev/null); then
-            [ "$existing" = "$SHA" ] || { echo "::error::$TAG points at $existing, expected $SHA"; exit 1; }
-            echo "$TAG already exists and matches"
-            exit 0
-          fi
-          gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" \
-            -f ref="refs/tags/$TAG" -f sha="$SHA" > /dev/null
+- name: Create the tag
+  env:
+    GH_TOKEN: ${{ github.token }}
+    TAG: ${{ inputs.tag }}
+    SHA: ${{ inputs.sha }}
+  run: |
+    set -euo pipefail
+    if existing=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha 2>/dev/null); then
+      [ "$existing" = "$SHA" ] || { echo "::error::$TAG points at $existing, expected $SHA"; exit 1; }
+      echo "$TAG already exists and matches"
+      exit 0
+    fi
+    gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" \
+      -f ref="refs/tags/$TAG" -f sha="$SHA" > /dev/null
 ```
 
-- [ ] **Schritt 6: Release veröffentlichen**
+- [x] **Schritt 6: Release veröffentlichen**
 
 `gh release create "$TAG" --notes-file release-notes.md release-manifest.json`,
 danach `gh release verify "$TAG"` mit Wiederholung, bis die Unveränderlichkeit
 bestätigt ist.
 
-- [ ] **Schritt 7: Vollständigen Release durchführen**
+- [x] **Schritt 7: Vollständigen Release durchführen**
 
 ```sh
 just release patch
@@ -1237,7 +1257,7 @@ gh release download v0.0.3 --pattern release-manifest.json --output - | jq .
 docker buildx imagetools inspect "ghcr.io/leonweimann/rigitup-e2e-uv/app:0.0.3"
 ```
 
-- [ ] **Schritt 8: Commit**
+- [x] **Schritt 8: Commit**
 
 ```sh
 git commit -am "feat: publish images, tag and immutable release"
@@ -1248,22 +1268,24 @@ git commit -am "feat: publish images, tag and immutable release"
 ## Task 9: Deployment und das Environment-Secret — Beweis 4
 
 **Files:**
+
 - Create (Workflow-Repo): `.github/workflows/deploy-dokploy.yaml`,
   `scripts/deploy/dokploy/deploy.sh`
 - Create (Wegwerf-Repo): `compose.dokploy.yaml`
 - Modify: Aufrufer im Wegwerf-Repo (Job `deploy`)
 
 **Interfaces:**
+
 - Consumes: `release-manifest.json` aus Task 8.
 - Produces: die Antwort auf Beweis 4 — ob `secrets: inherit` nötig bleibt.
 
-- [ ] **Schritt 1: Dokploy-Ziel anlegen**
+- [x] **Schritt 1: Dokploy-Ziel anlegen**
 
 Projekt, Environment, ein **Raw Docker Compose**-Service, eine HTTPS-Domain auf
 Port 8000. Auto Deploy in Dokploy **abschalten**. API-Key mit kurzer Laufzeit
 erzeugen.
 
-- [ ] **Schritt 2: GitHub-Environment**
+- [x] **Schritt 2: GitHub-Environment**
 
 ```sh
 gh api -X PUT repos/leonweimann/rigitup-e2e-uv/environments/production \
@@ -1275,7 +1297,7 @@ gh variable set DOKPLOY_COMPOSE_ID --env production --body "<id>"
 gh variable set PRODUCTION_APP_URL --env production --body "https://app.example.com"
 ```
 
-- [ ] **Schritt 3: `deploy-dokploy.yaml` mit Environment-Input**
+- [x] **Schritt 3: `deploy-dokploy.yaml` mit Environment-Input**
 
 ```yaml
 on:
@@ -1303,7 +1325,7 @@ Der Aufrufer übergibt **nur** `environment: production`, keine Secrets — ein
 `uses:`-Job darf kein `environment:` setzen, deshalb muss das Secret hier
 gelesen werden.
 
-- [ ] **Schritt 4: Beweis 4 messen — ohne `inherit`**
+- [x] **Schritt 4: Beweis 4 messen — ohne `inherit`**
 
 Aufrufer ohne `secrets:`-Block, Deploy manuell auslösen.
 
@@ -1313,7 +1335,7 @@ Aufrufer ohne `secrets:`-Block, Deploy manuell auslösen.
 - Schlägt er fehl: `secrets: inherit` am Deploy-Aufrufer ergänzen, erneut
   messen, und die Ausnahme im Spec auf genau diesen Aufruf begrenzt bestätigen.
 
-- [ ] **Schritt 5: Trockenlauf**
+- [x] **Schritt 5: Trockenlauf**
 
 `deploy.sh` aus der Vorlage ableiten, Drei-App-Logik auf eine reduzieren. Jeder
 `workflow_dispatch` bleibt ein Trockenlauf.
@@ -1325,7 +1347,7 @@ gh run watch
 
 Erwartet: grün, ohne dass Dokploy verändert wurde.
 
-- [ ] **Schritt 6: Echtes Deployment**
+- [x] **Schritt 6: Echtes Deployment**
 
 ```sh
 gh variable set PRODUCTION_DEPLOY_ENABLED --body true
@@ -1340,7 +1362,7 @@ curl --fail --silent https://app.example.com/health
 
 Erwartet: `{"status":"ok","version":"0.0.4"}`.
 
-- [ ] **Schritt 7: Commit**
+- [x] **Schritt 7: Commit**
 
 ```sh
 git commit -am "feat: deploy released digests to dokploy with a health gate"
@@ -1351,23 +1373,24 @@ git commit -am "feat: deploy released digests to dokploy with a health gate"
 ## Task 10: `rigitup-workflows` v0.1.0 veröffentlichen
 
 **Files:**
+
 - Create (Workflow-Repo): `README.md`
 - Create (rigitup-Repo): `docs/superpowers/specs/`-Ergänzung mit den Messwerten
 
-- [ ] **Schritt 1: README des Workflow-Repositories**
+- [x] **Schritt 1: README des Workflow-Repositories**
 
 Beschreibt pro Reusable Workflow: Zweck, Inputs, benötigte Secrets, benötigte
 Berechtigungen, und ein vollständiges Aufrufer-Beispiel. Deutsch, wie alle
 Beschreibungen.
 
-- [ ] **Schritt 2: Taggen**
+- [x] **Schritt 2: Taggen**
 
 ```sh
 git -C ../rigitup-workflows tag -a v0.1.0 -m "Initial uv profile"
 git -C ../rigitup-workflows push origin v0.1.0
 ```
 
-- [ ] **Schritt 3: Alle Aufrufer auf den Release-SHA pinnen**
+- [x] **Schritt 3: Alle Aufrufer auf den Release-SHA pinnen**
 
 ```sh
 sha=$(git -C ../rigitup-workflows rev-parse v0.1.0^{})
@@ -1377,7 +1400,7 @@ sed -i '' "s|@[0-9a-f]\{40\} #.*|@$sha # v0.1.0|" .github/workflows/*.yaml
 Anschließend ein letzter vollständiger Release, um zu belegen, dass die
 gepinnte Version trägt.
 
-- [ ] **Schritt 4: Vier Beweise dokumentieren**
+- [x] **Schritt 4: Vier Beweise dokumentieren**
 
 In `docs/superpowers/specs/2026-07-25-rigitup-increment-1-design.md` die vier
 offenen Punkte durch die gemessenen Ergebnisse ersetzen:
@@ -1387,13 +1410,13 @@ offenen Punkte durch die gemessenen Ergebnisse ersetzen:
 3. Lokaler Release-Pfad unter Signaturpflicht (Task 6 und 8)
 4. Environment-Secret-Weitergabe (Task 9, Schritt 4)
 
-- [ ] **Schritt 5: Abnahmeliste übertragen**
+- [x] **Schritt 5: Abnahmeliste übertragen**
 
 `docs/manual-setup.md` aus dem Wegwerf-Repository wird zur Referenz für
 rigitups Ressourcenliste. Jede Einstellung, die dort steht und nicht in
 Abschnitt 5.1 des Specs auftaucht, ist eine Lücke — ergänzen.
 
-- [ ] **Schritt 6: Commit**
+- [x] **Schritt 6: Commit**
 
 ```sh
 git commit -am "docs: record phase 0 measurements and manual setup inventory"
@@ -1423,13 +1446,13 @@ ausführt, öffnet die Vorlage daneben.
 
 ## Fertig, wenn
 
-- [ ] `leonweimann/rigitup-e2e-uv` hat mindestens zwei vollständige Releases mit
+- [x] `leonweimann/rigitup-e2e-uv` hat mindestens zwei vollständige Releases mit
       unveränderlichem Release, Manifest und promoteten Digests durchlaufen.
-- [ ] Ein Deployment ist mit Health-Gate durchgelaufen und liefert die neue
+- [x] Ein Deployment ist mit Health-Gate durchgelaufen und liefert die neue
       Version über öffentliches HTTPS.
-- [ ] `leonweimann/rigitup-workflows` ist als v0.1.0 getaggt, alle Aufrufer sind
+- [x] `leonweimann/rigitup-workflows` ist als v0.1.0 getaggt, alle Aufrufer sind
       auf den zugehörigen SHA gepinnt, und ein Release danach war grün.
-- [ ] Der Check heißt in jedem Lauf exakt `CI OK`.
-- [ ] Alle vier Beweise sind im Spec durch Messwerte ersetzt.
-- [ ] `docs/manual-setup.md` listet jede von Hand gesetzte GitHub-Einstellung.
-- [ ] Kein Repository-Secret außer `DOKPLOY_API_KEY` im `production`-Environment.
+- [x] Der Check heißt in jedem Lauf exakt `CI OK`.
+- [x] Alle vier Beweise sind im Spec durch Messwerte ersetzt.
+- [x] `docs/manual-setup.md` listet jede von Hand gesetzte GitHub-Einstellung.
+- [x] Kein Repository-Secret außer `DOKPLOY_API_KEY` im `production`-Environment.
