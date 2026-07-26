@@ -1,0 +1,38 @@
+# Categories for GitHub's generated release notes, one axis: the change type.
+# metadata.yaml initializes it from the conventional PR title; collaborators can
+# override the label manually. A PR lands in the first category whose label it
+# carries, so "*" stays last. The deployment label is reserved for mechanical
+# release PRs and excludes them from generated notes.
+changelog:
+  exclude:
+    labels:
+      - ignore-for-release
+      - deployment
+
+  categories:
+    - title: 🚀 Features
+      labels:
+        - feature
+        - performance
+
+    - title: 🐛 Bug Fixes
+      labels:
+        - fix
+
+    - title: 📝 Documentation
+      labels:
+        - documentation
+
+    - title: 🔧 Tooling
+      labels:
+        - tooling
+
+    - title: 📦 Dependencies
+      labels:
+        - dependencies
+
+    - title: Other Changes
+      labels:
+        - maintenance
+        - revert
+        - "*"
