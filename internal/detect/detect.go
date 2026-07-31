@@ -18,17 +18,17 @@ type Evidence struct {
 func Detect(directory string) (Evidence, error) {
 	evidence := Evidence{Profile: "unknown"}
 
-	pyproject, err := hasFile(directory, "pyproject.toml")
+	pyproject, err := HasFile(directory, "pyproject.toml")
 	if err != nil {
 		return Evidence{}, err
 	}
 
-	uvLock, err := hasFile(directory, "uv.lock")
+	uvLock, err := HasFile(directory, "uv.lock")
 	if err != nil {
 		return Evidence{}, err
 	}
 
-	packageJSON, err := hasFile(directory, "package.json")
+	packageJSON, err := HasFile(directory, "package.json")
 	if err != nil {
 		return Evidence{}, err
 	}
@@ -66,7 +66,7 @@ func Detect(directory string) (Evidence, error) {
 	return evidence, nil
 }
 
-func hasFile(directory, filename string) (bool, error) {
+func HasFile(directory, filename string) (bool, error) {
 	path := filepath.Join(directory, filename)
 
 	info, err := os.Stat(path)

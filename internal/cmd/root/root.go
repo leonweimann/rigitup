@@ -3,6 +3,7 @@ package root
 import (
 	"github.com/leonweimann/rigitup/internal/cmd/deps"
 	initcmd "github.com/leonweimann/rigitup/internal/cmd/init"
+	statuscmd "github.com/leonweimann/rigitup/internal/cmd/status"
 	"github.com/spf13/cobra"
 )
 
@@ -23,6 +24,7 @@ func New(dependencies *deps.Dependencies, opts Options) *cobra.Command {
 	cmd.SetOut(dependencies.Out)
 	cmd.SetErr(dependencies.ErrOut)
 	cmd.AddCommand(initcmd.New(dependencies))
+	cmd.AddCommand(statuscmd.New(dependencies))
 
 	return cmd
 }

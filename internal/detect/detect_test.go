@@ -87,7 +87,7 @@ func TestHasFileRejectsDirectory(t *testing.T) {
 		t.Fatalf("create uv.lock directory: %v", err)
 	}
 
-	found, err := hasFile(directory, "uv.lock")
+	found, err := HasFile(directory, "uv.lock")
 	if err != nil {
 		t.Fatalf("hasFile() error = %v", err)
 	}
