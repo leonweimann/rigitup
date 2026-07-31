@@ -1,0 +1,31 @@
+apiVersion: rigitup.dev/v1alpha1
+kind: Installation
+
+repository: leonweimann/example-api
+defaultBranch: main
+profile: uv
+
+release:
+  enabled: true
+  trigger: local # local | github-app
+  signTags: false
+
+images:
+  enabled: true
+  policy: release # release | push
+  cosign: true
+
+apps:
+  - name: api
+    port: 8000
+    healthPath: /health
+    productionUrl: https://api.example.com
+
+deployment:
+  enabled: false # PRODUCTION_DEPLOY_ENABLED — Killswitch
+  provider: dokploy
+  baseUrl: https://deploy.example.com
+  composeId: abc123
+
+labels:
+  exclusive: false
